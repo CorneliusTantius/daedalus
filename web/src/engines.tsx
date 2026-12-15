@@ -112,6 +112,7 @@ function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => 
 
 export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; setD: (d: Draft) => void; setErr: (s: string) => void }) {
   const [key, setKey] = useState('');
+  const [mode, setMode] = useState<'account' | 'key'>(p.hasKey ? 'key' : 'account');
   const [url, setUrl] = useState('');
   const [code, setCode] = useState('');
   const [ok, setOk] = useState(false);
@@ -120,7 +121,7 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
   const { account, key: keyInfo } = p.auth;
   const signedIn = loggedIn || p.import.imported;
   const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); setErr(''); } catch (x) { setErr((x as Error).message); } };
-  useEffect(() => { setUrl(''); setCode(''); setOk(false); setLerr(''); setKey(''); }, [p.id]);
+  useEffect(() => { setUrl(''); setCode(''); setOk(false); setLerr(''); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
   useEffect(() => {
     if (!url) return;
     const t = setInterval(() => reloadProviders().catch(() => {}), 2000);
@@ -139,8 +140,14 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
       </div>
       <p class="hint lead">Credentials and environment for this engine. Agents choose it in Agents.</p>
 
-      <Sec title="Authentication" hint={`${p.label} works with ${how || 'its own configuration'}.${account && keyInfo ? ' If both are set, the API key is used.' : ''}`}>
-        {account && (
+      <Sec title="Authentication" hint={`${p.label} works with ${how || 'its own configuration'}.${account && keyInfo ? ' Pick one.' : ''}`}>
+        {account && keyInfo && (
+          <div class="seg" role="group" aria-label="Sign-in method">
+            <button type="button" class={mode === 'account' ? 'btn on' : 'btn'} aria-pressed={mode === 'account'} onClick={() => { if (mode === 'account') return; if (!p.hasKey || confirm('Switching to the account removes the saved API key. Continue?')) { setMode('account'); if (p.hasKey) keyAct(''); } }}>Account</button>
+            <button type="button" class={mode === 'key' ? 'btn on' : 'btn'} aria-pressed={mode === 'key'} onClick={() => setMode('key')}>API key</button>
+          </div>
+        )}
+        {account && (!keyInfo || mode === 'account') && (
           <div class="method">
             <div class="mhead"><b>{account}</b><span class={signedIn ? 'chip ok' : 'chip'}>{signedIn ? (loggedIn ? 'Signed in' : 'Imported') : 'Not signed in'}</span></div>
             {p.login && !url && (loggedIn ? (
@@ -173,7 +180,7 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
             ) : !p.login && <div class="hint">Sign in with the {p.label} command line tool on this machine, then import it here. Only the login file is copied, never history.</div>}
           </div>
         )}
-        {keyInfo && (
+        {keyInfo && (!account || mode === 'key') && (
           <div class="method">
             <div class="mhead"><b>{keyInfo.label}</b><span class={p.hasKey ? 'chip ok' : 'chip'}>{p.hasKey ? 'Saved' : 'Not set'}</span></div>
             <div class="inline">

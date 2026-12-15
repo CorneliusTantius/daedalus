@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { loadConfig, loadConnectors, saveConnectors, setApiKey, setProviderKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
 import { loadSkills, saveSkills } from "./skills.js";
 import { loadMemory, saveMemory } from "./memory.js";
+import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./routines.js";
 import { detectImport, runImport } from "./importer.js";
 import { providers as registry } from "./providers/registry.js";
-import { renameChat, deleteChat, hasProvider, createChat, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
+import { renameChat, deleteChat, newAgentChat, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -121,6 +122,19 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const b = await readBody(req);
     try { return json(res, 200, { text: saveMemory(b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
+  if (p === "/api/routines" && m === "GET") return json(res, 200, loadRoutines());
+  if (p === "/api/routines" && m === "PUT") {
+    const b = await readBody(req);
+    try { return json(res, 200, saveRoutines(b.routines)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/routines" && m === "POST") { // create only, so an agent can add one without touching the rest
+    const b = await readBody(req);
+    try { return json(res, 201, addRoutine(b)); } catch (e) { throw new HttpError((e as Error).message.includes("already exists") ? 409 : 400, (e as Error).message); }
+  }
+  const rm = /^\/api\/routines\/([^/]+)\/run$/.exec(p);
+  if (rm && m === "POST") {
+    try { return json(res, 202, { chat: runRoutine(rm[1]) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
   if (p === "/api/skills" && m === "GET") return json(res, 200, loadSkills());
   if (p === "/api/skills" && m === "PUT") {
     const b = await readBody(req);
@@ -154,12 +168,8 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/chats") {
     if (m === "GET") return json(res, 200, listChats());
     if (m === "POST") {
-      const b = await readBody(req), s = loadSettings();
-      const agent = s.agents.find((x) => x.id === (typeof b.agent === "string" ? b.agent : s.defaultAgent));
-      if (!agent) throw new HttpError(400, "unknown agent");
-      if (!hasProvider(agent.provider)) throw new HttpError(400, `agent "${agent.name}" uses an unknown engine`);
-      const { provider, model, thinking, systemPrompt } = agent;
-      return json(res, 200, { id: createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: typeof b.cwd === "string" ? b.cwd : agent.cwd === "~" ? "" : agent.cwd || s.cwd }) });
+      const b = await readBody(req);
+      try { return json(res, 200, { id: newAgentChat(typeof b.agent === "string" ? b.agent : undefined, typeof b.cwd === "string" ? b.cwd : undefined) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
     }
   }
   const mm = /^\/api\/chats\/([^/]+)(?:\/(messages|stop|stream))?$/.exec(p);
@@ -213,6 +223,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();
   createServer(handler).listen(port, host, () => {
+    startScheduler();
     console.log(`daedalus on http://${host}:${port}`);
   });
 }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DAEDALUS_HOME } from "./paths.js";
 import { setProviderResolver } from "./chats.js";
 import { handler } from "./server.js";
+import { isDue, type Routine } from "./routines.js";
 import type { AgentProvider } from "./providers/types.js";
 
 const fake: AgentProvider = {
@@ -62,5 +63,22 @@ assert.equal((await call(`/api/chats/${id2}`, "DELETE")).status, 204);
 const provs = await (await call("/api/providers")).json();
 assert.ok(provs.every((x: { hasKey: boolean }) => typeof x.hasKey === "boolean"));
 assert.deepEqual((await (await call(`/api/providers/${provs[0].id}/models`)).json()).models.constructor, Array);
+// routines: validation, create-only, run opens a chat with the instruction, schedule math
+const agentId = (await (await call("/api/settings")).json()).defaultAgent;
+const rt = { id: "t1", name: "T", agent: agentId, prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
+assert.equal((await call("/api/routines", "POST", { ...rt, schedule: { kind: "interval", minutes: 1 } })).status, 400);
+assert.equal((await call("/api/routines", "POST", { ...rt, agent: "nope" })).status, 400);
+assert.equal((await call("/api/routines", "POST", rt)).status, 201);
+assert.equal((await call("/api/routines", "POST", rt)).status, 409);
+const { chat } = await (await call("/api/routines/t1/run", "POST")).json();
+assert.equal((await waitIdle(chat)).events[0].text, "ping");
+assert.ok((await (await call("/api/routines")).json())[0].lastChat === chat);
+assert.equal((await call("/api/routines", "PUT", { routines: [] })).status, 200);
+const at = (h: number, m: number) => new Date(2026, 0, 5, h, m); // a Monday
+const base2: Routine = { ...rt, schedule: { kind: "daily", time: "08:30", days: [1] }, enabled: true, createdAt: at(0, 0).getTime() } as Routine;
+assert.ok(!isDue(base2, at(8, 29)) && isDue(base2, at(8, 30)));
+assert.ok(!isDue({ ...base2, lastRun: at(8, 30).getTime() }, at(9, 0))); // already ran this slot
+assert.ok(!isDue({ ...base2, schedule: { kind: "daily", time: "08:30", days: [2] } }, at(9, 0))); // wrong weekday
+assert.ok(isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(1, 0)) && !isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(0, 59)));
 console.log("smoke ok");
 srv.close(); process.exit(0);

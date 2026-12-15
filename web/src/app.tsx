@@ -4,10 +4,11 @@ import { ConnectorsPage } from './connectors';
 import { SkillsPage } from './skills';
 import { AgentsPage } from './agents';
 import { MemoryPage } from './memory';
+import { RoutinesPage } from './routines';
 import { ProviderPane, endpointBodies, envObj, toDraft, type Draft } from './engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, view, go, chatMeta, running, conn, settings, providers, modalOpen, notice, items, drawer, settingsTab,
+  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, providers, modalOpen, notice, items, drawer, settingsTab,
   init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadProviders, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
@@ -49,7 +50,7 @@ function Sidebar() {
       }}><Icon n="trash" /></button>
     </li>
   );
-  const nConn = connectors.value.filter((c) => c.enabled).length, nSkill = skills.value.filter((s) => s.enabled).length;
+  const nConn = connectors.value.filter((c) => c.enabled).length, nSkill = skills.value.filter((s) => s.enabled).length, nRout = routines.value.filter((r) => r.enabled).length;
   return (
     <aside class={drawer.value ? 'side open' : 'side'} aria-label="Chats">
       <nav class="feat" aria-label="Features">
@@ -62,6 +63,9 @@ function Sidebar() {
         </button>
         <button class={view.value === 'skills' ? 'item on' : 'item'} type="button" onClick={() => { if (go('skills')) drawer.value = false; }}>
           <span class="t"><Icon n="note" />Skills</span>{nSkill > 0 && <span class="count">{nSkill}</span>}
+        </button>
+        <button class={view.value === 'routines' ? 'item on' : 'item'} type="button" onClick={() => { if (go('routines')) drawer.value = false; }}>
+          <span class="t"><Icon n="clock" />Routines</span>{nRout > 0 && <span class="count">{nRout}</span>}
         </button>
         <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={() => { if (go('memory')) drawer.value = false; }}>
           <span class="t"><Icon n="book" />Memory</span>
@@ -290,6 +294,7 @@ export function App() {
             : view.value === 'connectors' ? <ConnectorsPage />
             : view.value === 'skills' ? <SkillsPage />
             : view.value === 'memory' ? <MemoryPage />
+            : view.value === 'routines' ? <RoutinesPage />
             : <>
               <Log />
               {notice.value && <div class="note err" style="padding:0 1rem" role="alert">{notice.value}</div>}

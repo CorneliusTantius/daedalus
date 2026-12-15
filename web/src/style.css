@@ -315,3 +315,4 @@ main.wide{max-width:none;margin:0}
 .feat .item.on .t{color:var(--acc)}
 .pane.wide{max-width:56rem}
 textarea.memory{min-height:min(28rem,55vh)}
+.seg{display:flex;gap:.35rem;margin-bottom:.25rem}.seg .btn.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--panel2))}

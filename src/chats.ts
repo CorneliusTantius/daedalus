@@ -50,6 +50,15 @@ export const createChat = (o: { provider: string; model: string; thinking?: stri
   return meta.id;
 };
 
+/** A fresh chat set up from an agent profile. Throws Error with a user-facing message. */
+export const newAgentChat = (agentId?: string, cwd?: string) => {
+  const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? cfg.defaultAgent));
+  if (!agent) throw new Error("unknown agent");
+  if (!hasProvider(agent.provider)) throw new Error(`agent "${agent.name}" uses an unknown engine`);
+  const { provider, model, thinking, systemPrompt } = agent;
+  return createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? (agent.cwd === "~" ? "" : agent.cwd || cfg.cwd) });
+};
+
 const titleOf = (c: Chat) => {
   if (c.title) return c.title;
   const u = c.events.find((e) => e.type === "user");

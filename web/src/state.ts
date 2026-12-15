@@ -29,8 +29,11 @@ export const connectors = signal<Connector[]>([]);
 export interface Skill { id: string; description: string; body: string; enabled: boolean }
 export const skills = signal<Skill[]>([]);
 export const memory = signal('');
+export type Schedule = { kind: 'interval'; minutes: number } | { kind: 'daily'; time: string; days: number[] };
+export interface Routine { id: string; name: string; agent: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
+export const routines = signal<Routine[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory';
+export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines';
 export const view = signal<View>('chat');
 export const guard = { dirty: false };
 export function go(v: View) {
@@ -125,8 +128,8 @@ export async function newChat(agent?: string) {
 
 export async function init() {
   try {
-    const [, s, p, c, k, mem] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/providers'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory')]);
-    settings.value = s; providers.value = p; connectors.value = c; skills.value = k; memory.value = mem.text;
+    const [, s, p, c, k, mem, rt] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/providers'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines')]);
+    settings.value = s; providers.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
     if (!poll) poll = setInterval(() => refreshChats().catch(() => {}), 10000);
   } catch (e) {
@@ -221,4 +224,15 @@ export const probeEndpoint = (id: string, body: { name: string; baseUrl: string;
 
 export async function saveMemory(text: string) {
   memory.value = (await api<{ text: string }>('/memory', 'PUT', { text })).text;
+}
+
+export async function saveRoutines(list: Routine[]) {
+  routines.value = await api<Routine[]>('/routines', 'PUT', { routines: list });
+}
+
+export async function runRoutine(id: string) {
+  const { chat } = await api<{ chat: string }>(`/routines/${id}/run`, 'POST');
+  routines.value = await api<Routine[]>('/routines');
+  await refreshChats();
+  return chat;
 }
