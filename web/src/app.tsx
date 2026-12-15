@@ -149,7 +149,9 @@ function Log() {
 function Composer() {
   const [text, setText] = useState('');
   const m = chatMeta.value;
-  const label = [m.agent?.name, providers.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean).join(' · ');
+  const chips = [m.agent?.name, providers.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; } }, [text]);
   const submit = () => {
     const p = text.trim();
     if (!p || running.value) return;
@@ -158,14 +160,18 @@ function Composer() {
   };
   return (
     <form class="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      {label && <div class="hint cmeta">{label}</div>}
-      <label for="prompt" hidden>Message</label>
-      <textarea id="prompt" rows={2} value={text} placeholder="Message Daedalus… (Enter to send, Shift+Enter for newline)"
-        onInput={(e) => setText(e.currentTarget.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }} />
-      {running.value
-        ? <button class="btn danger" type="button" onClick={() => stop()}>Stop</button>
-        : <button class="btn primary" type="submit">Send</button>}
+      <div class="cbox">
+        <label for="prompt" hidden>Message</label>
+        <textarea id="prompt" ref={box} rows={1} value={text} placeholder={`Message ${m.agent?.name ?? 'Daedalus'}`}
+          onInput={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }} />
+        <div class="cbar">
+          <div class="cmeta">{chips.map((c) => <span class="cchip">{c}</span>)}</div>
+          {running.value
+            ? <button class="ico send stop" type="button" aria-label="Stop" title="Stop" onClick={() => stop()}><Icon n="stop" /></button>
+            : <button class="ico send" type="submit" aria-label="Send" title="Send" disabled={!text.trim()}><Icon n="send" /></button>}
+        </div>
+      </div>
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { connectors, providers, saveConnectors, type Connector } from './state';
+import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type Connector } from './state';
 import { KV } from './kv';
 import { Field, ListPage, Sec, Switch } from './ui';
 
@@ -21,6 +21,8 @@ export function ConnectorsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState('');
   const [err, setErr] = useState('');
+  const [oid, setOid] = useState('');
+  const [osec, setOsec] = useState('');
   const [busy, setBusy] = useState(false);
   const onOpen = () => { const r = connectors.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); setErr(''); };
   const cur = rows.find((r) => r.key === sel);
@@ -49,7 +51,6 @@ export function ConnectorsPage() {
       setErr('');
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
-  const lacking = providers.value.filter((p) => !p.connectors).map((p) => p.label);
 
   return (
     <ListPage id="conn" title="Connectors" onOpen={onOpen} sel={sel} setSel={setSel}
@@ -63,7 +64,6 @@ export function ConnectorsPage() {
           <span class="grow" />
           <Switch checked={cur.enabled} onChange={(enabled) => set({ enabled })} label="Enabled" />
         </div>
-        {lacking.length > 0 && <p class="hint">Not used by {lacking.join(', ')}.</p>}
 
         <Sec title="General">
           <Field id="cname" label="Name">
@@ -94,6 +94,17 @@ export function ConnectorsPage() {
             <Field id="curl" label="URL">
               <input id="curl" value={cur.url} placeholder="https://example.com/mcp" autocomplete="off" onInput={(e) => set({ url: e.currentTarget.value })} />
             </Field>
+          </Sec>
+          <Sec title="Sign in">
+            {cur.id && oauthIds.value.includes(cur.id) ? (
+              <div class="inline"><span class="chip ok">Signed in</span><span class="grow" /><button class="btn" type="button" onClick={() => oauthSignOut(cur.id).catch((x) => setErr(x.message))}>Sign out</button></div>
+            ) : !cur.id ? <p class="hint">Save the connector first.</p> : <>
+              <div class="cols">
+                <div><label for="ocid">Client ID</label><input id="ocid" value={oid} placeholder="Optional" autocomplete="off" onInput={(e) => setOid(e.currentTarget.value)} /></div>
+                <div><label for="ocsec">Client secret</label><input id="ocsec" type="password" value={osec} placeholder="Optional" autocomplete="off" onInput={(e) => setOsec(e.currentTarget.value)} /></div>
+              </div>
+              <button class="btn" type="button" disabled={!cur.url || dirty} onClick={() => { setErr(''); oauthSignIn(cur.id, oid, osec).catch((x) => setErr(x.message)); }}>Sign in with OAuth</button>
+            </>}
           </Sec>
           <Sec title="Headers">
             <KV rows={cur.headers} set={(headers) => set({ headers })} keyLabel="Header name" keyPh="Authorization" valPh="Bearer …" addLabel="Add header" />

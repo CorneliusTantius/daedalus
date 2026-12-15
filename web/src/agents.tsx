@@ -146,7 +146,7 @@ export function AgentsPage() {
         </Sec>
 
         <Sec title="Connectors">
-          <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cur.connectors} set={(v) => set({ ...cur, connectors: v })} />
+          {prov && !prov.connectors ? <p class="hint">{prov.label} does not support connectors.</p> : <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cur.connectors} set={(v) => set({ ...cur, connectors: v })} />}
         </Sec>
 
         <Sec title="Skills">

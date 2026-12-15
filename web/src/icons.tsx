@@ -3,6 +3,8 @@ import type { ComponentChildren } from 'preact';
 // Monochrome line icons (Lucide shapes); they take the text colour.
 const I: Record<string, ComponentChildren> = {
   x: <path d="M18 6 6 18M6 6l12 12" />,
+  send: <path d="M12 19V5M5 12l7-7 7 7" />,
+  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   chevron: <path d="m9 6 6 6-6 6" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   bot: <><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4M9 14v1M15 14v1M2 14h2M20 14h2" /><circle cx="12" cy="3" r="1" /></>,

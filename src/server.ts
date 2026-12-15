@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig, loadConnectors, saveConnectors, setApiKey, setProviderKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
 import { loadSkills, saveSkills } from "./skills.js";
 import { loadMemory, saveMemory } from "./memory.js";
+import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./oauth.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./routines.js";
 import { detectImport, runImport } from "./importer.js";
 import { providers as registry } from "./providers/registry.js";
@@ -139,6 +140,26 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/skills" && m === "PUT") {
     const b = await readBody(req);
     try { return json(res, 200, saveSkills(b.skills)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/oauth" && m === "GET") return json(res, 200, signedInIds());
+  if (p === "/api/oauth/callback" && m === "GET") { // the provider sends the browser here after sign-in
+    let msg = "Signed in. You can close this tab.";
+    try {
+      if (url.searchParams.get("error")) throw new Error(url.searchParams.get("error_description") || url.searchParams.get("error")!);
+      await finishOAuth(url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "");
+    } catch (e) { msg = `Sign-in failed: ${(e as Error).message}`; }
+    const esc = msg.replace(/[<&]/g, "");
+    return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta charset=utf-8><title>Daedalus</title><body style="font:16px system-ui;background:#0b0b0c;color:#eee;padding:2rem"><p>${esc}</p><script>setTimeout(()=>window.close(),1500)</script>`);
+  }
+  const om = /^\/api\/connectors\/([^/]+)\/oauth(?:\/(start))?$/.exec(p);
+  if (om) {
+    const c = connectorById(om[1]);
+    if (!c) throw new HttpError(404, "unknown connector");
+    if (om[2] && m === "POST") {
+      const b = await readBody(req), origin = req.headers.origin || `http://${req.headers.host}`;
+      try { return json(res, 200, { url: await startOAuth(c, `${origin}/api/oauth/callback`, typeof b.clientId === "string" ? b.clientId : undefined, typeof b.clientSecret === "string" ? b.clientSecret : undefined) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    }
+    if (!om[2] && m === "DELETE") { signOut(c.id); return json(res, 200, { ok: true }); }
   }
   if (p === "/api/connectors" && m === "GET") return json(res, 200, loadConnectors());
   if (p === "/api/connectors" && m === "PUT") {
