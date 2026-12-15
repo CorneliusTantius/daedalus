@@ -97,7 +97,7 @@ export function ConnectorsPage() {
           </Sec>
           <Sec title="Sign in">
             {cur.id && oauthIds.value.includes(cur.id) ? (
-              <div class="inline"><span class="chip ok">Signed in</span><span class="grow" /><button class="btn" type="button" onClick={() => oauthSignOut(cur.id).catch((x) => setErr(x.message))}>Sign out</button></div>
+              <div class="inline signed"><span class="chip ok">Signed in</span><button class="btn" type="button" onClick={() => oauthSignOut(cur.id).catch((x) => setErr(x.message))}>Sign out</button></div>
             ) : !cur.id ? <p class="hint">Save the connector first.</p> : <>
               <div class="cols">
                 <div><label for="ocid">Client ID</label><input id="ocid" value={oid} placeholder="Optional" autocomplete="off" onInput={(e) => setOid(e.currentTarget.value)} /></div>

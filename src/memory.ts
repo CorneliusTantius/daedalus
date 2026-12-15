@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DAEDALUS_HOME, dataDir } from "./paths.js";
+import { DATA, dataDir } from "./paths.js";
 
-// ~/.daedalus/memory.md: long-term notes shared by every agent. The user edits it in the Memory screen; agents read and append to it with their shell.
-export const memoryFile = () => (dataDir("."), join(DAEDALUS_HOME, "memory.md"));
+// ~/.daedalus/data/memory.md: long-term notes shared by every agent. The user edits it in the Memory screen; agents read and append to it with their shell.
+export const memoryFile = () => (dataDir("."), join(DATA, "memory.md"));
 const STARTER = "# Memory\n\nThings every agent should remember across chats.\n";
 const MAX_INLINE = 6000; // longer memory is not pasted into the prompt; the agent is told to read the file
 

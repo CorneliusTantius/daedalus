@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Sec } from './ui';
 import { go, guard, memory, saveMemory } from './state';
 
-// ~/.daedalus/memory.md: notes every agent sees; agents can append to it themselves.
+// ~/.daedalus/data/memory.md: notes every agent sees; agents can append to it themselves.
 export function MemoryPage() {
   const [text, setText] = useState(memory.value);
   const [err, setErr] = useState('');

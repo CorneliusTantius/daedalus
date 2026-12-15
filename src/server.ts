@@ -2,14 +2,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, loadConnectors, saveConnectors, setApiKey, setProviderKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
+import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./config.js";
 import { loadSkills, saveSkills } from "./skills.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./oauth.js";
+import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask } from "./tasks.js";
+import { listRepos } from "./worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./routines.js";
 import { detectImport, runImport } from "./importer.js";
-import { providers as registry } from "./providers/registry.js";
-import { renameChat, deleteChat, newAgentChat, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
+import { engines as registry } from "./engines/registry.js";
+import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -61,15 +63,15 @@ const models = async (prov: (typeof registry)[number]) => {
 const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   const m = req.method, p = url.pathname;
 
-  if (m === "GET" && p === "/api/providers") {
+  if (m === "GET" && p === "/api/engines") {
     const { apiKeys, providers: pcs } = loadConfig();
-    return json(res, 200, registry.map((p) => ({
+    return json(res, 200, await Promise.all(registry.map(async (p) => ({
       id: p.id, label: p.label, hasKey: !!apiKeys[p.id], import: detectImport(p),
-      thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, connectors: p.connectors, login: p.login ? { loggedIn: p.login.loggedIn() } : null, auth: p.auth, hasCatalog: !!p.catalog, subKeys: Object.keys(pcs[p.id]?.keys ?? {}).length, canProbe: !!p.testEndpoint, env: pcs[p.id]?.env ?? {},
+      thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, connectors: p.connectors, login: p.login ? { loggedIn: await p.login.loggedIn() } : null, auth: p.auth, hasCatalog: !!p.catalog, subKeys: Object.keys(pcs[p.id]?.keys ?? {}).length, canProbe: !!p.testEndpoint, env: pcs[p.id]?.env ?? {},
       endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey, api, headers, models }) => ({ name, baseUrl, hasKey: !!apiKey, api: api ?? "openai-completions", headers: headers ?? {}, models: models ?? [] })),
-    })));
+    }))));
   }
-  const pm = /^\/api\/providers\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
+  const pm = /^\/api\/engines\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
   if (pm) {
     const prov = registry.find((x) => x.id === decodeURIComponent(pm[1]));
     if (!prov) throw new HttpError(404, "not found");
@@ -85,7 +87,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       if (!prov.catalog) throw new HttpError(400, `${prov.label} takes a single API key`);
       const { apiKey } = await readBody(req);
       if (typeof apiKey !== "string") throw new HttpError(400, "apiKey required");
-      try { setProviderKey(prov.id, decodeURIComponent(pm[2].slice(6)), apiKey.trim()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      try { setEngineKey(prov.id, decodeURIComponent(pm[2].slice(6)), apiKey.trim()); } catch (e) { throw new HttpError(400, (e as Error).message); }
       modelCache.delete(prov.id);
       return json(res, 200, { ok: true });
     }
@@ -99,6 +101,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
         if (pm[2] === "/login/code" && m === "POST") {
           const { code } = await readBody(req);
           if (typeof code !== "string" || !code.trim()) throw new HttpError(400, "code required");
+          if (!login.submit) throw new HttpError(400, `${prov.label} sign-in needs no code`);
           await login.submit(code); modelCache.delete(prov.id);
           return json(res, 200, { ok: true });
         }
@@ -107,7 +110,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     }
     if (pm[2] === "/config" && m === "PUT") {
       const b = await readBody(req);
-      try { setProviderConfig(prov.id, { env: b.env, endpoints: b.endpoints }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      try { setEngineConfig(prov.id, { env: b.env, endpoints: b.endpoints }); } catch (e) { throw new HttpError(400, (e as Error).message); }
       modelCache.delete(prov.id);
       return json(res, 200, { ok: true });
     }
@@ -123,6 +126,34 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const b = await readBody(req);
     try { return json(res, 200, { text: saveMemory(b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
+  if (p === "/api/tasks" && m === "GET") return json(res, 200, loadTasks());
+  if (p === "/api/lanes" && m === "GET") return json(res, 200, loadLanes());
+  if (p === "/api/tasks-settings" && m === "GET") return json(res, 200, loadBoardSettings());
+  if (p === "/api/tasks-settings" && m === "PUT") {
+    try { return json(res, 200, setBoardSettings(await readBody(req))); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/repos" && m === "GET") { const root = agentCwd(url.searchParams.get("agent") || undefined); return json(res, 200, { root, repos: listRepos(root) }); }
+  const lm = /^\/api\/lanes\/([^/]+)$/.exec(p);
+  if (lm && m === "PUT") {
+    const b = await readBody(req);
+    try { return json(res, 200, setLane(lm[1], b.run)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  const rt = /^\/api\/tasks\/([^/]+)\/run$/.exec(p);
+  if (rt && m === "POST") {
+    if (!loadTasks().some((t) => t.id === rt[1])) throw new HttpError(404, "not found");
+    runTask(rt[1]);
+    return json(res, 202, loadTasks().find((t) => t.id === rt[1]));
+  }
+  if (p === "/api/tasks" && m === "POST") {
+    const b = await readBody(req);
+    try { return json(res, 201, addTask(b, req.headers["x-daedalus-ui"] === "1")); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  const tm = /^\/api\/tasks\/([^/]+)$/.exec(p);
+  if (tm && m === "PATCH") {
+    const b = await readBody(req);
+    try { const t = patchTask(tm[1], b, req.headers["x-daedalus-ui"] === "1"); if (!t) throw new HttpError(404, "not found"); return json(res, 200, t); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
+  }
+  if (tm && m === "DELETE") { if (!deleteTask(tm[1])) throw new HttpError(404, "not found"); return res.writeHead(204).end(); }
   if (p === "/api/routines" && m === "GET") return json(res, 200, loadRoutines());
   if (p === "/api/routines" && m === "PUT") {
     const b = await readBody(req);
@@ -169,7 +200,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/agents" && m === "POST") { // create only: lets an agent add a profile without touching the others
     const b = await readBody(req), cur = loadSettings();
     const prov = registry.find((x) => x.id === b.provider);
-    if (!prov) throw new HttpError(400, "unknown engine; GET /api/providers lists them");
+    if (!prov) throw new HttpError(400, "unknown engine; GET /api/engines lists them");
     if (b.thinking && !prov.thinkingLevels?.includes(b.thinking)) throw new HttpError(400, `${prov.label} has no thinking level "${b.thinking}"`);
     if (cur.agents.some((x) => x.id === b.id)) throw new HttpError(409, `agent "${b.id}" already exists`);
     const str = (v: unknown) => (typeof v === "string" ? v : "");

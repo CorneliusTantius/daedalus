@@ -18,8 +18,8 @@ export const events = signal<ChatEvent[]>([]);
 export const running = signal(false);
 export const conn = signal<'connecting' | 'open' | 'disconnected'>('connecting');
 export const settings = signal<Settings>({ cwd: '', workspaces: [], defaultAgent: 'daedalus', agents: [] });
-export interface Provider { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
-export const providers = signal<Provider[]>([]);
+export interface Engine { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
+export const engines = signal<Engine[]>([]);
 export const chatMeta = signal<{ agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
 export const settingsTab = signal('workspaces');
 export const drawer = signal(false);
@@ -33,8 +33,14 @@ export type Schedule = { kind: 'interval'; minutes: number } | { kind: 'daily'; 
 export interface Routine { id: string; name: string; agent: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
 export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
+export const LANES = [['todo', 'To do'], ['ready', 'Ready'], ['progress', 'In progress'], ['review', 'Review'], ['done', 'Done'], ['concluded', 'Concluded']] as const;
+export type Lane = (typeof LANES)[number][0];
+export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; error?: string; warn?: string; workdir?: string; createdAt: number }
+export const tasks = signal<Task[]>([]);
+export const boardSettings = signal({ max: 5, deleteChats: false });
+export const lanes = signal<Record<Lane, boolean>>({ todo: false, ready: false, progress: false, review: false, done: false, concluded: false });
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines';
+export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines' | 'tasks';
 export const view = signal<View>('chat');
 export const guard = { dirty: false };
 export function go(v: View) {
@@ -49,7 +55,7 @@ export class HttpError extends Error { constructor(public status: number, msg: s
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch('/api' + path, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: { 'x-daedalus-ui': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, // the header marks requests from this page: only they may approve a card into Concluded
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.ok) {
@@ -129,10 +135,10 @@ export async function newChat(agent?: string) {
 
 export async function init() {
   try {
-    const [, s, p, c, k, mem, rt, oa] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/providers'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth')]);
-    settings.value = s; providers.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa;
+    const [, s, p, c, k, mem, rt, oa, tk, ln, mx] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings')]);
+    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => refreshChats().catch(() => {}), 10000);
+    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); if (view.value === 'tasks') reloadTasks().catch(() => {}); }, 10000);
   } catch (e) {
     notice.value = String((e as Error).message);
   }
@@ -152,17 +158,17 @@ export async function send(prompt: string) {
 export const stop = () => chatId.value && api(`/chats/${chatId.value}/stop`, 'POST').catch(() => {});
 
 export async function importLogin(id: string) {
-  await api(`/providers/${id}/import`, 'POST', {});
-  providers.value = await api<Provider[]>('/providers');
+  await api(`/engines/${id}/import`, 'POST', {});
+  engines.value = await api<Engine[]>('/engines');
 }
 
 export async function setApiKey(id: string, apiKey: string) {
-  await api(`/providers/${id}`, 'PUT', { apiKey });
-  providers.value = await api<Provider[]>('/providers');
+  await api(`/engines/${id}`, 'PUT', { apiKey });
+  engines.value = await api<Engine[]>('/engines');
 }
 
 export const loadModels = (id: string) =>
-  api<{ models: { id: string; label: string }[]; error?: string }>(`/providers/${id}/models`);
+  api<{ models: { id: string; label: string }[]; error?: string }>(`/engines/${id}/models`);
 
 export function ago(t: number) {
   const s = Math.max(0, (Date.now() - t) / 1000);
@@ -172,8 +178,8 @@ export function ago(t: number) {
   return Math.floor(s / 86400) + 'd';
 }
 
-export async function reloadProviders() {
-  providers.value = await api<Provider[]>('/providers');
+export async function reloadEngines() {
+  engines.value = await api<Engine[]>('/engines');
 }
 
 export async function saveSkills(list: Skill[]) {
@@ -191,7 +197,7 @@ export async function saveSettings(s: Settings) {
 
 export interface EndpointBody { name: string; baseUrl: string; apiKey: string; api: string; headers: Record<string, string>; models: string[] }
 export async function saveProviderConfig(id: string, env: Record<string, string>, endpoints?: EndpointBody[]) {
-  await api(`/providers/${id}/config`, 'PUT', endpoints ? { env, endpoints } : { env });
+  await api(`/engines/${id}/config`, 'PUT', endpoints ? { env, endpoints } : { env });
 }
 
 // Group consecutive text events into one bubble.
@@ -209,19 +215,19 @@ export const items = computed<Item[]>(() => {
   return out;
 });
 
-export const startLogin = (id: string) => api<{ url: string }>(`/providers/${id}/login`, 'POST', {});
-export const submitLoginCode = (id: string, code: string) => api(`/providers/${id}/login/code`, 'POST', { code });
-export const cancelLogin = (id: string) => api(`/providers/${id}/login`, 'DELETE');
-export async function logoutProvider(id: string) {
-  await api(`/providers/${id}/logout`, 'POST', {});
-  await reloadProviders();
+export const startLogin = (id: string) => api<{ url: string; code?: string }>(`/engines/${id}/login`, 'POST', {});
+export const submitLoginCode = (id: string, code: string) => api(`/engines/${id}/login/code`, 'POST', { code });
+export const cancelLogin = (id: string) => api(`/engines/${id}/login`, 'DELETE');
+export async function logoutEngine(id: string) {
+  await api(`/engines/${id}/logout`, 'POST', {});
+  await reloadEngines();
 }
 
 export interface CatalogEntry { id: string; name: string; configured: boolean; source: string; hasKey: boolean }
-export const loadCatalog = (id: string) => api<CatalogEntry[]>(`/providers/${id}/catalog`);
-export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/providers/${id}/keys/${encodeURIComponent(sub)}`, 'PUT', { apiKey });
+export const loadCatalog = (id: string) => api<CatalogEntry[]>(`/engines/${id}/catalog`);
+export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/engines/${id}/keys/${encodeURIComponent(sub)}`, 'PUT', { apiKey });
 export const probeEndpoint = (id: string, body: { name: string; baseUrl: string; apiKey: string; api: string }) =>
-  api<{ ok: boolean; message: string }>(`/providers/${id}/test`, 'POST', body);
+  api<{ ok: boolean; message: string }>(`/engines/${id}/test`, 'POST', body);
 
 export async function saveMemory(text: string) {
   memory.value = (await api<{ text: string }>('/memory', 'PUT', { text })).text;
@@ -254,3 +260,36 @@ export async function oauthSignOut(id: string) {
   await api(`/connectors/${id}/oauth`, 'DELETE');
   oauthIds.value = await api<string[]>('/oauth');
 }
+
+// Board edits show at once and are saved in the background; a failure reloads the server's copy.
+// A card entering a triggered lane starts a chat on the server, so those changes reload the tasks and chats.
+const reloadTasks = async () => { tasks.value = await api<Task[]>('/tasks'); };
+const afterTrigger = async (lane: Lane) => { if (lanes.value[lane] || lane === 'concluded') { await Promise.all([reloadTasks(), refreshChats()]); } };
+export async function addTask(title: string, lane: Lane, agent = '') {
+  tasks.value = [...tasks.value, await api<Task>('/tasks', 'POST', { title, lane, agent })];
+  await afterTrigger(lane);
+}
+export async function updateTask(id: string, patch: Partial<Pick<Task, 'title' | 'description' | 'lane' | 'agent' | 'repos'>>) {
+  const cur = tasks.value.find((t) => t.id === id);
+  if (!cur) return;
+  const next = { ...cur, ...patch };
+  tasks.value = patch.lane && patch.lane !== cur.lane ? [...tasks.value.filter((t) => t.id !== id), next] : tasks.value.map((t) => (t.id === id ? next : t));
+  try { await api(`/tasks/${id}`, 'PATCH', patch); if (patch.lane && patch.lane !== cur.lane) await afterTrigger(patch.lane); } catch (e) { await reloadTasks(); throw e; }
+}
+export async function removeTask(id: string) {
+  tasks.value = tasks.value.filter((t) => t.id !== id);
+  try { await api(`/tasks/${id}`, 'DELETE'); } catch (e) { await reloadTasks(); throw e; }
+}
+export async function runTaskNow(id: string) {
+  await api(`/tasks/${id}/run`, 'POST');
+  await Promise.all([reloadTasks(), refreshChats()]);
+}
+export async function setLaneRun(lane: Lane, run: boolean) {
+  lanes.value = { ...lanes.value, [lane]: run };
+  try { lanes.value = await api<Record<Lane, boolean>>(`/lanes/${lane}`, 'PUT', { run }); } catch (e) { lanes.value = await api('/lanes'); throw e; }
+}
+
+export async function setBoardSettings(patch: Partial<{ max: number; deleteChats: boolean }>) {
+  boardSettings.value = await api('/tasks-settings', 'PUT', patch);
+}
+export const getRepos = (agent: string) => api<{ root: string; repos: string[] }>(`/repos?agent=${encodeURIComponent(agent)}`);

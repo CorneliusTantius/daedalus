@@ -5,11 +5,12 @@ import { SkillsPage } from './skills';
 import { AgentsPage } from './agents';
 import { MemoryPage } from './memory';
 import { RoutinesPage } from './routines';
-import { ProviderPane, endpointBodies, envObj, toDraft, type Draft } from './engines';
+import { TasksPage } from './tasks';
+import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, providers, modalOpen, notice, items, drawer, settingsTab,
-  init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadProviders, renameChat, deleteChat, ago,
+  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, modalOpen, notice, items, drawer, settingsTab,
+  init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
 
@@ -66,6 +67,9 @@ function Sidebar() {
         </button>
         <button class={view.value === 'routines' ? 'item on' : 'item'} type="button" onClick={() => { if (go('routines')) drawer.value = false; }}>
           <span class="t"><Icon n="clock" />Routines</span>{nRout > 0 && <span class="count">{nRout}</span>}
+        </button>
+        <button class={view.value === 'tasks' ? 'item on' : 'item'} type="button" onClick={() => { if (go('tasks')) drawer.value = false; }}>
+          <span class="t"><Icon n="kanban" />Tasks</span>
         </button>
         <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={() => { if (go('memory')) drawer.value = false; }}>
           <span class="t"><Icon n="book" />Memory</span>
@@ -149,7 +153,7 @@ function Log() {
 function Composer() {
   const [text, setText] = useState('');
   const m = chatMeta.value;
-  const chips = [m.agent?.name, providers.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
+  const chips = [m.agent?.name, engines.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; } }, [text]);
   const submit = () => {
@@ -189,7 +193,7 @@ function SettingsModal() {
     if (modalOpen.value && !d.open) {
       const cur = settings.value;
       setS(cur); setErr('');
-      setDrafts(Object.fromEntries(providers.value.map((p) => [p.id, toDraft(p)])));
+      setDrafts(Object.fromEntries(engines.value.map((p) => [p.id, toDraft(p)])));
       d.showModal();
     }
     if (!modalOpen.value && d.open) d.close();
@@ -203,7 +207,7 @@ function SettingsModal() {
   const base = settings.value;
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   const pid = tab.startsWith('p:') ? tab.slice(2) : '';
-  const prov = providers.value.find((p) => p.id === pid);
+  const prov = engines.value.find((p) => p.id === pid);
   // Save scope is the current tab: workspaces or one engine.
   const dirty = tab === 'workspaces' ? s.cwd !== base.cwd || !same(s.workspaces, base.workspaces)
     : !!prov && !!drafts[prov.id] && !same(toDraft(prov), drafts[prov.id]);
@@ -215,8 +219,8 @@ function SettingsModal() {
       if (prov) {
         const d = drafts[prov.id];
         await saveProviderConfig(prov.id, envObj(d), prov.canProbe ? endpointBodies(d) : undefined);
-        await reloadProviders();
-        const fresh = providers.value.find((p) => p.id === prov.id);
+        await reloadEngines();
+        const fresh = engines.value.find((p) => p.id === prov.id);
         if (fresh) setDrafts({ ...drafts, [prov.id]: toDraft(fresh) });
       } else if (tab === 'workspaces') {
         await saveSettings({ ...base, cwd: s.cwd, workspaces: s.workspaces });
@@ -226,7 +230,7 @@ function SettingsModal() {
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   const tabs: [string, string, string][] = [['General', 'workspaces', 'Workspaces'],
-    ...providers.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label])];
+    ...engines.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label])];
   const groups = ['General', 'Engines'];
   const onKey = (e: KeyboardEvent) => {
     const k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
@@ -273,7 +277,7 @@ function SettingsModal() {
                 <button class="btn" type="button" disabled={!ws.trim()} onClick={addWs}>Add</button>
               </div>
             </>}
-            {prov && drafts[prov.id] && <ProviderPane p={prov} d={drafts[prov.id]} setErr={setErr}
+            {prov && drafts[prov.id] && <EnginePane p={prov} d={drafts[prov.id]} setErr={setErr}
               setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
           </div>
         </div>
@@ -301,6 +305,7 @@ export function App() {
             : view.value === 'skills' ? <SkillsPage />
             : view.value === 'memory' ? <MemoryPage />
             : view.value === 'routines' ? <RoutinesPage />
+            : view.value === 'tasks' ? <TasksPage />
             : <>
               <Log />
               {notice.value && <div class="note err" style="padding:0 1rem" role="alert">{notice.value}</div>}

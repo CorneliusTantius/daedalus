@@ -1,7 +1,7 @@
 import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-sdk";
-import { getApiKey, getProviderEnv } from "../config.js";
-import { dataDir } from "../paths.js";
-import type { AgentEvent, AgentProvider, RunOptions } from "./types.js";
+import { getApiKey, getEngineEnv } from "../config.js";
+import { engineDir } from "../paths.js";
+import type { AgentEvent, Engine, LoginHandler, RunOptions } from "./types.js";
 
 // One lazily-started client shared by all chats. A token change needs a restart (shortcut).
 let clientP: Promise<CopilotClient> | undefined;
@@ -9,8 +9,8 @@ const getClient = () =>
   (clientP ??= (async () => {
     const token = getApiKey("copilot");
     const c = new CopilotClient({
-      baseDirectory: dataDir("copilot"), // COPILOT_HOME: keeps everything out of ~/.copilot
-      env: { ...getProviderEnv("copilot"), PATH: process.env.PATH, HOME: process.env.HOME } as Record<string, string>, // don't inherit COPILOT_*/GH_* env vars
+      baseDirectory: engineDir("copilot"), // COPILOT_HOME: keeps everything out of ~/.copilot
+      env: { ...getEngineEnv("copilot"), PATH: process.env.PATH, HOME: process.env.HOME } as Record<string, string>, // don't inherit COPILOT_*/GH_* env vars
       ...(token ? { gitHubToken: token } : { useLoggedInUser: true }),
     });
     await c.start();
@@ -72,5 +72,37 @@ async function models() {
   }
 }
 
-export const copilot: AgentProvider = { id: "copilot", systemPrompt: "replace", connectors: true, label: "GitHub Copilot", run, models,
-  auth: { key: { label: "GitHub token", hint: "A token whose account has Copilot, e.g. the output of `gh auth token` or a fine-grained token with Copilot access." } }, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)
+// GitHub device-code sign-in through the runtime's login RPC, which lives on a session. The user types the code at
+// github.com; advance() resolves once they approve. A fresh client afterwards makes sure the new login is picked up.
+let flow: { id: string; session: CopilotSession } | undefined;
+const cancelFlow = () => {
+  const f = flow; flow = undefined;
+  if (f) void f.session.rpc.accounts.login.cancel({ flowId: f.id }).catch(() => {}).then(() => f.session.disconnect()).catch(() => {});
+};
+const copilotLogin: LoginHandler = {
+  async loggedIn() {
+    try { return !!(await (await getClient()).rpc.account.getCurrentAuth()).authInfo; } catch { return false; }
+  },
+  async start() {
+    cancelFlow();
+    const session = await (await getClient()).createSession({ onPermissionRequest: approveAll });
+    const b = await session.rpc.accounts.login.begin({ kind: "githubDotCom", method: "device-code" });
+    if (b.step.kind === "error") throw new Error(b.step.message);
+    if (b.step.kind !== "device-code") throw new Error(`unexpected sign-in step: ${b.step.kind}`);
+    const f = (flow = { id: b.flowId, session });
+    void (async () => { // finishes on its own after the user approves in the browser
+      try {
+        let s = await session.rpc.accounts.login.advance({ flowId: f.id });
+        if (s.kind === "completed" && s.result.status === "needs-plaintext-consent") s = await session.rpc.accounts.login.advance({ flowId: f.id, input: "yes" }); // headless server: no keychain
+        if (s.kind === "error") console.error(`copilot sign-in: ${s.message}`);
+      } catch (e) { console.error(`copilot sign-in: ${e instanceof Error ? e.message : e}`); }
+      if (flow === f) { flow = undefined; await session.disconnect().catch(() => {}); }
+    })();
+    return { url: b.step.verificationUri, code: b.step.userCode };
+  },
+  cancel: cancelFlow,
+  logout() { cancelFlow(); void getClient().then((c) => c.rpc.account.logout({})).catch(() => {}); },
+};
+
+export const copilot: Engine = { id: "copilot", login: copilotLogin, systemPrompt: "replace", connectors: true, label: "GitHub Copilot", run, models,
+  auth: { account: "GitHub account", key: { label: "GitHub token", hint: "A token whose account has Copilot, e.g. the output of `gh auth token` or a fine-grained token with Copilot access." } }, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)

@@ -2,8 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getProviderEnv } from "../config.js";
-import { dataDir } from "../paths.js";
+import { getEngineEnv } from "../config.js";
+import { engineDir } from "../paths.js";
 import type { LoginHandler } from "./types.js";
 
 // Drives the Claude Code binary bundled with the Agent SDK: `claude auth login` prints an authorize URL, then reads the
@@ -14,7 +14,7 @@ const bin = () => {
   if (!d) throw new Error("claude binary not found in node_modules (reinstall @anthropic-ai/claude-agent-sdk)");
   return join(scope, d, "claude");
 };
-const credsFile = () => join(dataDir("claude"), ".credentials.json");
+const credsFile = () => join(engineDir("claude"), ".credentials.json");
 
 let pending: { child: ChildProcess; exited: Promise<number | null>; out: string } | undefined;
 const cancel = () => { pending?.child.kill(); pending = undefined; };
@@ -26,7 +26,7 @@ export const claudeLogin: LoginHandler = {
     cancel();
     const child = spawn(bin(), ["auth", "login", "--claudeai"], {
       // BROWSER=true: don't pop a browser on the server; the UI shows the link instead.
-      env: { ...process.env, ...getProviderEnv("claude"), CLAUDE_CONFIG_DIR: dataDir("claude"), BROWSER: "true" },
+      env: { ...process.env, ...getEngineEnv("claude"), CLAUDE_CONFIG_DIR: engineDir("claude"), BROWSER: "true" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const p = (pending = { child, out: "", exited: new Promise<number | null>((r) => child.once("exit", r)) });

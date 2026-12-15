@@ -1,13 +1,13 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { getApiKey, getProviderEnv } from "../config.js";
-import { dataDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../config.js";
+import { engineDir } from "../paths.js";
 import { claudeLogin } from "./claude-login.js";
-import type { AgentEvent, AgentProvider, RunOptions, ThinkingLevel } from "./types.js";
+import type { AgentEvent, Engine, RunOptions, ThinkingLevel } from "./types.js";
 
 // User extras (e.g. ANTHROPIC_BASE_URL) first; our config dir / API key win.
 const childEnv = () => {
   const key = getApiKey("claude");
-  return { ...process.env, ...getProviderEnv("claude"), CLAUDE_CONFIG_DIR: dataDir("claude"), ...(key ? { ANTHROPIC_API_KEY: key } : {}) };
+  return { ...process.env, ...getEngineEnv("claude"), CLAUDE_CONFIG_DIR: engineDir("claude"), ...(key ? { ANTHROPIC_API_KEY: key } : {}) };
 };
 
 // The SDK has no "minimal"; "off" disables thinking, the rest map to adaptive thinking + effort.
@@ -79,6 +79,6 @@ async function models() {
   }
 }
 
-export const claude: AgentProvider = { id: "claude", label: "Claude Code", run, models, thinkingLevels, systemPrompt: "replace", connectors: true, login: claudeLogin,
+export const claude: Engine = { id: "claude", label: "Claude Code", run, models, thinkingLevels, systemPrompt: "replace", connectors: true, login: claudeLogin,
   auth: { account: "Claude account (Pro / Max)", key: { label: "Anthropic API key", hint: "Starts with sk-ant-. Billed per use, separately from a Claude subscription." } },
   importSources: [{ label: "Claude login", from: ".claude/.credentials.json", to: ".credentials.json" }] };

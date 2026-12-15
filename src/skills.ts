@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { loadConfig, saveDisabledSkills } from "./config.js";
 import { dataDir } from "./paths.js";
 
-// A skill is ~/.daedalus/skills/<id>/SKILL.md (frontmatter: name, description; then instructions). Extra files in the folder are the skill's own.
+// A skill is ~/.daedalus/data/skills/<id>/SKILL.md (frontmatter: name, description; then instructions). Extra files in the folder are the skill's own.
 // Engine-independent on purpose: the agent only sees an index in its system prompt and reads SKILL.md with its shell when a task matches.
 export interface Skill { id: string; description: string; body: string; enabled: boolean }
 
@@ -26,7 +26,7 @@ description: Create a new agent profile (name, engine, model, system prompt) whe
 
 Create the agent with one HTTP call to this app (all agents run on the same server):
 
-1. List engines and their models: \`curl -s http://127.0.0.1:${loadConfig().port}/api/providers\`
+1. List engines and their models: \`curl -s http://127.0.0.1:${loadConfig().port}/api/engines\`
 2. Create it (id = lowercase letters, digits, dashes; thinking may be ""; model "" = the engine's default). Optional: \"cwd\" (a folder from the workspaces list, "~" for home, default "" = the global one), \"connectors\" and \"skills\" (lists of ids the agent may use; leave out for all enabled):
    \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/agents -H 'content-type: application/json' -d '{"id":"researcher","name":"Researcher","provider":"claude","model":"","thinking":"","systemPrompt":"..."}'\`
    Use a file or a heredoc for the JSON if the prompt is long or has quotes.
@@ -51,6 +51,21 @@ A routine opens a new chat with an agent at the scheduled time and sends it the 
 3. A 201 reply means it exists. A taken id returns 409, so pick another. Tell the user it shows up under Routines in the sidebar after a reload.
 
 The prompt runs unattended with nobody to answer questions, so write it as complete, self-contained instructions, including where to put or send the result. Chats from a run appear under the agent in the sidebar.
+`,
+"task-board": `---
+name: task-board
+description: Create, move, assign or update cards on the task board (the Tasks page) when the user asks, or when your own work should be tracked or handed to another agent
+---
+
+The task board is one list of cards, each in a lane. Use HTTP calls to this app:
+
+- Lanes: todo, ready, progress, review, done, concluded. Never move a card to concluded: only the user approves that, and it deletes the card's worktrees.
+- List cards: \`curl -s http://127.0.0.1:${loadConfig().port}/api/tasks\` (each has id, title, description, lane, agent, repos, chat).
+- Agents you can assign: \`curl -s http://127.0.0.1:${loadConfig().port}/api/settings\` (see "agents"; use the agent "id"). An empty agent means the default agent.
+- Create a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks -H 'content-type: application/json' -d '{"title":"Fix login bug","description":"Details...","lane":"ready","agent":"coder"}'\` (lane defaults to todo; agent is optional). Optional \"repos\": names of git repos inside the agent's workspace folder (for example [\"api\",\"web\"]); the card then works in its own git worktrees on a task branch, so parallel cards never overwrite each other's files, and every lane's agent sees the same branch. You can set repos only until the card has first run.
+- Move, assign or edit a card: \`curl -s -X PATCH http://127.0.0.1:${loadConfig().port}/api/tasks/<id> -H 'content-type: application/json' -d '{"lane":"review","agent":"reviewer"}'\` (any of title, description, lane, agent).
+
+Some lanes are triggered: a card that enters one starts a new chat with the card's agent and sends it the card. So moving or creating a card in a triggered lane hands the work to that agent. Do it on purpose, and write the title and description as complete instructions, because that agent starts with nothing else. Put the details the next agent needs in the description. When your own task came from a card, move it on (for example to review or done) when you finish.
 `,
 });
 

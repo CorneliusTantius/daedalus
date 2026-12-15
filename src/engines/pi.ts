@@ -1,14 +1,14 @@
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getApiKey, getProviderConfig, getProviderEnv, type Endpoint } from "../config.js";
-import { dataDir } from "../paths.js";
-import type { AgentEvent, AgentProvider, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
+import { getApiKey, getEngineConfig, getEngineEnv, type Endpoint } from "../config.js";
+import { engineDir } from "../paths.js";
+import type { AgentEvent, Engine, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
 
-const agentDir = dataDir("pi");
+const agentDir = engineDir("pi");
 
 // Pi extensions read process.env; apply only the keys the user configured.
-const applyEnv = () => { for (const [k, v] of Object.entries(getProviderEnv("pi"))) process.env[k] = v; };
+const applyEnv = () => { for (const [k, v] of Object.entries(getEngineEnv("pi"))) process.env[k] = v; };
 
 type Disc = { base: string; ids: string[]; error?: string };
 const cache = new Map<string, { at: number; key: string; d: Disc }>();
@@ -35,7 +35,7 @@ async function discover(e: Pick<Endpoint, "baseUrl" | "apiKey" | "api">): Promis
 // Writes agentDir/models.json from the configured endpoints (cached discovery, 60s) and builds the runtime.
 async function setup() {
   applyEnv();
-  const endpoints = getProviderConfig("pi").endpoints ?? [];
+  const endpoints = getEngineConfig("pi").endpoints ?? [];
   const found = await Promise.all(endpoints.map(async (e): Promise<Disc> => {
     if (e.models?.length) return { base: e.baseUrl.replace(/\/+$/, ""), ids: e.models }; // fixed list: nothing to discover
     const key = `${e.baseUrl}\n${e.apiKey}\n${e.api}`, c = cache.get(e.name);
@@ -55,7 +55,7 @@ async function setup() {
   const modelsPath = join(agentDir, "models.json");
   writeFileSync(modelsPath, JSON.stringify({ providers }, null, 2), { mode: 0o600 });
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath });
-  for (const [id, k] of Object.entries(getProviderConfig("pi").keys ?? {})) await modelRuntime.setRuntimeApiKey(id, k);
+  for (const [id, k] of Object.entries(getEngineConfig("pi").keys ?? {})) await modelRuntime.setRuntimeApiKey(id, k);
   return { modelRuntime, errors };
 }
 
@@ -70,7 +70,7 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
       : (await modelRuntime.getAvailable()).find((m) => m.id === o.model);
   }
   const key = getApiKey("pi"); // applies to the chosen model's provider, default anthropic
-  if (key && !(model && getProviderConfig("pi").endpoints?.some((e) => e.name === model.provider)))
+  if (key && !(model && getEngineConfig("pi").endpoints?.some((e) => e.name === model.provider)))
     await modelRuntime.setRuntimeApiKey(model?.provider ?? "anthropic", key);
   const sessionDir = join(agentDir, "sessions");
   const sessionManager = o.session ? SessionManager.open(o.session, sessionDir, o.cwd) : SessionManager.create(o.cwd, sessionDir);
@@ -82,7 +82,7 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
     ...(model && { model }), ...(o.thinking && { thinkingLevel: o.thinking }) })).session;
 }
 
-export const pi: AgentProvider = {
+export const pi: Engine = {
   id: "pi",
   label: "Pi",
   systemPrompt: "replace",
@@ -92,14 +92,14 @@ export const pi: AgentProvider = {
   importSources: [{ label: "Pi login", from: ".pi/agent/auth.json", to: "auth.json" }],
   async catalog(): Promise<CatalogEntry[]> {
     const { modelRuntime } = await setup();
-    const custom = new Set((getProviderConfig("pi").endpoints ?? []).map((e) => e.name)), keys = getProviderConfig("pi").keys ?? {};
+    const custom = new Set((getEngineConfig("pi").endpoints ?? []).map((e) => e.name)), keys = getEngineConfig("pi").keys ?? {};
     return modelRuntime.getProviders().filter((p) => !custom.has(p.id)).map((p) => {
       const st = modelRuntime.getProviderAuthStatus(p.id);
       return { id: p.id, name: p.name, configured: st.configured, source: keys[p.id] ? "key" : st.source ?? "", hasKey: !!keys[p.id] };
     }).sort((a, b) => Number(b.configured) - Number(a.configured) || a.name.localeCompare(b.name));
   },
   async testEndpoint(e: EndpointProbe) {
-    const apiKey = e.apiKey || (getProviderConfig("pi").endpoints ?? []).find((x) => x.name === e.name)?.apiKey || "";
+    const apiKey = e.apiKey || (getEngineConfig("pi").endpoints ?? []).find((x) => x.name === e.name)?.apiKey || "";
     if (!openai(e.api)) return { ok: true, message: "Saved as is. Only OpenAI-compatible endpoints can be probed." };
     const d = await discover({ baseUrl: e.baseUrl, apiKey, api: e.api });
     return d.error ? { ok: false, message: d.error } : { ok: true, message: `Reachable: ${d.ids.length} model${d.ids.length === 1 ? "" : "s"} found.` };

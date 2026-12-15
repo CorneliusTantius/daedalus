@@ -1,0 +1,136 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadConfig } from "./config.js";
+import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "./chats.js";
+import { DATA } from "./paths.js";
+import { branchOf, cleanup, listRepos, prepare } from "./worktrees.js";
+
+// The task board: ~/.daedalus/data/tasks.json. A lane's order is the task list's order; moving a task puts it last in its new lane.
+// A lane can be "triggered": a card entering it (added, moved, or dragged) starts a new chat with the card's agent.
+// "concluded" is the approved lane: entering it cleans up the card's worktrees (and optionally its chats) and can only be done from the web page.
+export const LANES = ["todo", "ready", "progress", "review", "done", "concluded"] as const;
+export type Lane = (typeof LANES)[number];
+const LABEL: Record<Lane, string> = { todo: "To do", ready: "Ready", progress: "In progress", review: "Review", done: "Done", concluded: "Concluded" };
+// agent: "" = the default agent; repos: git repos (names inside the agent's workspace) the card works in via its own worktrees;
+// chat: the latest run's chat, chats: all of them; root/workdir/branch: where the worktrees live once created; warn: what cleanup kept
+export interface Task {
+  id: string; title: string; description: string; lane: Lane; agent: string; repos: string[];
+  chat?: string; chats: string[]; error?: string; warn?: string; root?: string; workdir?: string; branch?: string; createdAt: number;
+}
+type Lanes = Record<Lane, boolean>;
+interface Board { lanes: Lanes; tasks: Task[]; maxRunning: number; deleteChats: boolean }
+const DEFAULT_MAX = 5;
+
+const file = () => join(DATA, "tasks.json");
+const read = (): Board => {
+  const lanes = Object.fromEntries(LANES.map((l) => [l, false])) as Lanes;
+  try {
+    const d = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : {};
+    return { lanes: { ...lanes, ...d.lanes }, maxRunning: d.maxRunning ?? DEFAULT_MAX, deleteChats: d.deleteChats === true,
+      tasks: (d.tasks ?? []).map((t: Task) => ({ ...t, agent: t.agent ?? "", repos: t.repos ?? [], chats: t.chats ?? (t.chat ? [t.chat] : []) })) };
+  } catch { return { lanes, tasks: [], maxRunning: DEFAULT_MAX, deleteChats: false }; }
+};
+const save = (b: Board) => writeFileSync(file(), JSON.stringify(b, null, 2));
+const write = (tasks: Task[]) => { save({ ...read(), tasks }); return tasks; };
+
+export const loadTasks = () => read().tasks;
+export const loadLanes = () => read().lanes;
+export const loadSettings = () => { const { maxRunning, deleteChats } = read(); return { max: maxRunning, deleteChats }; };
+export const setSettings = (x: any) => {
+  const b = read();
+  if (x?.max !== undefined) {
+    const v = Number(x.max);
+    if (!Number.isInteger(v) || v < 1 || v > 50) throw new Error("max running must be a whole number from 1 to 50");
+    b.maxRunning = v;
+  }
+  if (x?.deleteChats !== undefined) b.deleteChats = x.deleteChats === true;
+  save(b);
+  return loadSettings();
+};
+export const setLane = (l: unknown, run: unknown) => {
+  if (!LANES.includes(l as Lane)) throw new Error(`lane must be one of ${LANES.join(", ")}`);
+  if (l === "concluded" && run === true) throw new Error("Concluded cannot run an agent");
+  const b = read(); b.lanes[l as Lane] = run === true; save(b);
+  return b.lanes;
+};
+
+const lane = (v: unknown): Lane => { if (!LANES.includes(v as Lane)) throw new Error(`lane must be one of ${LANES.join(", ")}`); return v as Lane; };
+const title = (v: unknown) => { const t = String(v ?? "").trim(); if (!t || t.length > 200) throw new Error("a title (max 200 chars) is required"); return t; };
+const desc = (v: unknown) => { const d = String(v ?? ""); if (d.length > 20_000) throw new Error("description is too long (max 20,000 chars)"); return d; };
+const agent = (v: unknown) => { const a = String(v ?? ""); if (a && !loadConfig().agents.some((x) => x.id === a)) throw new Error(`unknown agent "${a}"`); return a; };
+const repos = (v: unknown, agentId: string) => {
+  if (!Array.isArray(v) || v.some((r) => typeof r !== "string")) throw new Error("repos must be a list of names");
+  const known = listRepos(agentCwd(agentId || undefined));
+  for (const r of v) if (!known.includes(r)) throw new Error(`"${r}" is not a git repo in the agent's workspace`);
+  return [...new Set<string>(v)];
+};
+const approve = (to: Lane, fromUi: boolean) => { if (to === "concluded" && !fromUi) throw new Error("only you can approve a card into Concluded, from the web page"); };
+
+const update = (id: string, p: Partial<Task>) => write(loadTasks().map((t) => (t.id === id ? { ...t, ...p } : t)));
+const running = (t: Task) => !!t.chat && !!getChat(t.chat)?.running;
+
+/** Starts a new chat with the card's agent (in the card's worktrees, if it has repos) and sends it the card. Never throws: a failure is kept on the card. Skips a card whose last run is still going. */
+export const runTask = (id: string, moved = false) => {
+  const t = loadTasks().find((x) => x.id === id);
+  if (!t || (!moved && running(t))) return; // a move starts the next stage even while the agent that moved it is wrapping up
+  try {
+    // agents can create and move cards too, so cap what a chain of triggers can start at once
+    const max = read().maxRunning;
+    if (loadTasks().filter(running).length >= max) throw new Error(`${max} task agents are already running; use Run again later`);
+    let cwd: string | undefined;
+    if (t.repos.length) {
+      const root = t.root ?? agentCwd(t.agent || undefined), p = prepare(t.id, t.title, root, t.repos);
+      cwd = p.cwd;
+      update(id, { root, workdir: p.cwd, branch: p.branch });
+    }
+    const chat = newAgentChat(t.agent || undefined, cwd);
+    renameChat(chat, t.title.slice(0, 200));
+    const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. The task-board skill shows how to update it.)`);
+    if (err) throw new Error(err);
+    update(id, { chat, chats: [...new Set([...loadTasks().find((x) => x.id === id)!.chats, chat])], error: undefined });
+  } catch (e) { update(id, { error: (e as Error).message }); }
+};
+
+/** Approved: remove the card's worktrees where safe, and its chats if that setting is on. What was kept is noted on the card. */
+const conclude = (id: string) => {
+  const t = loadTasks().find((x) => x.id === id), b = read();
+  if (!t) return;
+  const kept = t.workdir && t.root ? cleanup(t.id, t.root, t.repos, t.branch ?? branchOf(t.id, t.title)) : [];
+  let chats = t.chats;
+  if (b.deleteChats) chats = t.chats.filter((c) => deleteChat(c) === "busy"); // keep a chat that is still running
+  update(id, { warn: kept.length ? kept.join("; ") : undefined, workdir: kept.length ? t.workdir : undefined, chats, chat: chats.includes(t.chat ?? "") ? t.chat : undefined, error: undefined });
+};
+
+export const addTask = (x: any, fromUi = false) => {
+  const a = agent(x?.agent), l = x?.lane === undefined ? "todo" : lane(x.lane);
+  approve(l, fromUi);
+  const t: Task = { id: randomUUID(), title: title(x?.title), description: desc(x?.description), lane: l, agent: a, repos: x?.repos === undefined ? [] : repos(x.repos, a), chats: [], createdAt: Date.now() };
+  write([...loadTasks(), t]);
+  if (read().lanes[t.lane]) runTask(t.id, true);
+  return loadTasks().find((y) => y.id === t.id)!;
+};
+
+export const patchTask = (id: string, x: any, fromUi = false) => {
+  const list = loadTasks(), cur = list.find((t) => t.id === id);
+  if (!cur) return undefined;
+  const a = x?.agent !== undefined ? agent(x.agent) : cur.agent, l = x?.lane !== undefined ? lane(x.lane) : cur.lane;
+  if (l !== cur.lane) approve(l, fromUi);
+  if (x?.repos !== undefined && cur.workdir) throw new Error("this card already has worktrees; its repos can no longer change");
+  const next: Task = { ...cur, agent: a, lane: l, ...(x?.title !== undefined && { title: title(x.title) }), ...(x?.description !== undefined && { description: desc(x.description) }), ...(x?.repos !== undefined && { repos: repos(x.repos, a) }) };
+  write(next.lane === cur.lane ? list.map((t) => (t.id === id ? next : t)) : [...list.filter((t) => t.id !== id), next]);
+  if (next.lane !== cur.lane) {
+    if (next.lane === "concluded") conclude(id);
+    else if (read().lanes[next.lane]) runTask(id, true);
+  }
+  return loadTasks().find((t) => t.id === id)!;
+};
+
+/** Deleting a card also removes its worktrees where that is safe; its chats are left alone. */
+export const deleteTask = (id: string) => {
+  const t = loadTasks().find((x) => x.id === id);
+  if (!t) return false;
+  if (t.workdir && t.root) cleanup(t.id, t.root, t.repos, t.branch ?? branchOf(t.id, t.title));
+  write(loadTasks().filter((x) => x.id !== id));
+  return true;
+};

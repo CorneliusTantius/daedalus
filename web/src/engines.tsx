@@ -3,20 +3,20 @@ import { Icon } from './icons';
 import { KV } from './kv';
 import { Sec } from './ui';
 import {
-  settings, setApiKey, reloadProviders, importLogin, startLogin, submitLoginCode, cancelLogin, logoutProvider, loadCatalog, setSubKey, probeEndpoint,
-  type CatalogEntry, type EndpointBody, type Provider,
+  settings, setApiKey, reloadEngines, importLogin, startLogin, submitLoginCode, cancelLogin, logoutEngine, loadCatalog, setSubKey, probeEndpoint,
+  type CatalogEntry, type EndpointBody, type Engine,
 } from './state';
 
 export type EpDraft = { name: string; baseUrl: string; apiKey: string; hasKey: boolean; api: string; headers: [string, string][]; models: string };
 export type Draft = { env: [string, string][]; endpoints: EpDraft[] };
-export const toDraft = (p: Provider): Draft => ({
+export const toDraft = (p: Engine): Draft => ({
   env: Object.entries(p.env ?? {}),
   endpoints: (p.endpoints ?? []).map((e) => ({ name: e.name, baseUrl: e.baseUrl, apiKey: '', hasKey: e.hasKey, api: e.api, headers: Object.entries(e.headers), models: e.models.join('\n') })),
 });
 const obj = (r: [string, string][]) => Object.fromEntries(r.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]));
 export const envObj = (d: Draft) => obj(d.env);
 export const endpointBodies = (d: Draft): EndpointBody[] => d.endpoints.map((x) => ({
-  name: x.name.trim(), baseUrl: x.baseUrl.trim(), apiKey: x.apiKey, api: x.api, headers: obj(x.headers), models: x.models.split(/[\n,]/).map((m) => m.trim()).filter(Boolean),
+  name: x.name.trim(), baseUrl: x.baseUrl.trim(), apiKey: x.apiKey, api: x.api, headers: obj(x.headers), models: [], // always discovered from the server
 }));
 
 const API_TYPES: [string, string][] = [
@@ -26,7 +26,7 @@ const API_TYPES: [string, string][] = [
 const SOURCE: Record<string, string> = { key: 'API key', stored: 'Login', runtime: 'Key', environment: 'Environment', fallback: 'Built in', models_json_key: 'Key', models_json_command: 'Command' };
 
 // Built-in providers of an engine that fronts many (pi): one key each, saved immediately.
-function Catalog({ p, setErr }: { p: Provider; setErr: (s: string) => void }) {
+function Catalog({ p, setErr }: { p: Engine; setErr: (s: string) => void }) {
   const [list, setList] = useState<CatalogEntry[] | null>(null);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState('');
@@ -34,7 +34,7 @@ function Catalog({ p, setErr }: { p: Provider; setErr: (s: string) => void }) {
   const load = () => loadCatalog(p.id).then(setList).catch((e) => { setList([]); setErr(e.message); });
   useEffect(() => { setList(null); load(); }, [p.id]);
   const save = async (id: string, key: string) => {
-    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); setErr(''); await Promise.all([load(), reloadProviders()]); } catch (e) { setErr((e as Error).message); }
+    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); setErr(''); await Promise.all([load(), reloadEngines()]); } catch (e) { setErr((e as Error).message); }
   };
   const shown = (list ?? []).filter((c) => !q.trim() || `${c.name} ${c.id}`.toLowerCase().includes(q.trim().toLowerCase()));
   const n = (list ?? []).filter((c) => c.configured).length;
@@ -64,7 +64,7 @@ function Catalog({ p, setErr }: { p: Provider; setErr: (s: string) => void }) {
   );
 }
 
-function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => void }) {
+function Endpoints({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => void }) {
   const [res, setRes] = useState<Record<number, { ok: boolean; message: string } | 'busy'>>({});
   const up = (i: number, patch: Partial<EpDraft>) => setD({ ...d, endpoints: d.endpoints.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const test = async (i: number) => {
@@ -87,7 +87,7 @@ function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => 
             <div>
               <label for={`eapi${i}`}>API type</label>
               <select id={`eapi${i}`} value={r.api} onChange={(e) => up(i, { api: e.currentTarget.value })}>
-                {API_TYPES.map(([v, l]) => <option value={v}>{l}</option>)}
+                {API_TYPES.filter(([v]) => v.startsWith('openai') || v === r.api).map(([v, l]) => <option value={v}>{l}</option>)} {/* models are discovered from <base>/models, which only OpenAI-style servers answer */}
               </select>
             </div>
             <div>
@@ -95,8 +95,6 @@ function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => 
               <input id={`ekey${i}`} type="password" value={r.apiKey} placeholder={r.hasKey ? 'A key is saved' : 'Optional'} autocomplete="off" onInput={(e) => up(i, { apiKey: e.currentTarget.value })} />
             </div>
           </div>
-          <label for={`emod${i}`}>Models</label>
-          <textarea id={`emod${i}`} class="mono" rows={3} value={r.models} placeholder="Leave empty to discover from the server, or list model ids, one per line" onInput={(e) => up(i, { models: e.currentTarget.value })} />
           <label>Extra headers</label>
           <KV rows={r.headers} set={(headers) => up(i, { headers })} keyLabel="Header name" keyPh="X-Team" valPh="value" addLabel="Add header" />
           {p.canProbe && <div class="inline probe">
@@ -110,10 +108,11 @@ function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => 
   );
 }
 
-export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; setD: (d: Draft) => void; setErr: (s: string) => void }) {
+export function EnginePane({ p, d, setD, setErr }: { p: Engine; d: Draft; setD: (d: Draft) => void; setErr: (s: string) => void }) {
   const [key, setKey] = useState('');
   const [mode, setMode] = useState<'account' | 'key'>(p.hasKey ? 'key' : 'account');
   const [url, setUrl] = useState('');
+  const [dcode, setDcode] = useState(''); // one-time code to type at the link (device sign-in: no paste-back)
   const [code, setCode] = useState('');
   const [ok, setOk] = useState(false);
   const [lerr, setLerr] = useState('');
@@ -124,10 +123,10 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
   useEffect(() => { setUrl(''); setCode(''); setOk(false); setLerr(''); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
   useEffect(() => {
     if (!url) return;
-    const t = setInterval(() => reloadProviders().catch(() => {}), 2000);
+    const t = setInterval(() => reloadEngines().catch(() => {}), 2000);
     return () => clearInterval(t);
   }, [url]);
-  useEffect(() => { if (url && loggedIn) { setUrl(''); setCode(''); setOk(true); } }, [loggedIn, url]);
+  useEffect(() => { if (url && loggedIn) { setUrl(''); setCode(''); setDcode(''); setOk(true); } }, [loggedIn, url]);
   const run = async (f: () => Promise<unknown>) => { try { await f(); setLerr(''); } catch (x) { setLerr((x as Error).message); } };
   const users = settings.value.agents.filter((a) => a.provider === p.id);
   const how = [account && 'an account', keyInfo && 'an API key', p.hasCatalog && 'a key per provider'].filter(Boolean).join(' or ');
@@ -150,23 +149,25 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
           <div class="method">
             <div class="mhead"><b>{account}</b><span class={signedIn ? 'chip ok' : 'chip'}>{signedIn ? (loggedIn ? 'Signed in' : 'Imported') : 'Not signed in'}</span></div>
             {p.login && !url && (loggedIn ? (
-              <div class="inline"><button class="btn" type="button" onClick={() => confirm(`Log out of ${p.label}?`) && run(async () => { await logoutProvider(p.id); setOk(false); })}>Log out</button></div>
+              <div class="inline"><button class="btn" type="button" onClick={() => confirm(`Log out of ${p.label}?`) && run(async () => { await logoutEngine(p.id); setOk(false); })}>Log out</button></div>
             ) : (
-              <div class="inline"><button class="btn" type="button" onClick={() => run(async () => { setOk(false); setUrl((await startLogin(p.id)).url); })}>Sign in with {account}</button></div>
+              <div class="inline"><button class="btn" type="button" onClick={() => run(async () => { setOk(false); { const r = await startLogin(p.id); setUrl(r.url); setDcode(r.code ?? ''); } })}>Sign in with {account}</button></div>
             ))}
             {url && (
               <div class="import" style="flex-direction:column;align-items:stretch">
-                <span class="t">1. Open this link and sign in</span>
+                <span class="t">{dcode ? 'Open this link and enter the code' : '1. Open this link and sign in'}</span>
                 <div class="inline">
                   <a class="t" href={url} target="_blank" rel="noopener" style="flex:1;min-width:0;overflow-wrap:anywhere">{url}</a>
                   <button class="btn" type="button" onClick={() => navigator.clipboard?.writeText(url)}>Copy</button>
                 </div>
-                <span class="t">2. If the page shows a code, paste it here</span>
-                <div class="inline">
-                  <input aria-label="Login code" value={code} autocomplete="off" onInput={(e) => setCode(e.currentTarget.value)} />
-                  <button class="btn" type="button" disabled={!code.trim()} onClick={() => run(async () => { await submitLoginCode(p.id, code.trim()); await reloadProviders(); })}>Submit</button>
-                </div>
-                <div><button class="btn" type="button" onClick={() => run(async () => { await cancelLogin(p.id); setUrl(''); setCode(''); })}>Cancel</button></div>
+                {dcode ? <div class="inline"><code class="devcode">{dcode}</code><button class="btn" type="button" onClick={() => navigator.clipboard?.writeText(dcode)}>Copy</button><span class="hint">Waiting for you to approve…</span></div> : <>
+                  <span class="t">2. If the page shows a code, paste it here</span>
+                  <div class="inline">
+                    <input aria-label="Login code" value={code} autocomplete="off" onInput={(e) => setCode(e.currentTarget.value)} />
+                    <button class="btn" type="button" disabled={!code.trim()} onClick={() => run(async () => { await submitLoginCode(p.id, code.trim()); await reloadEngines(); })}>Submit</button>
+                  </div>
+                </>}
+                <div><button class="btn" type="button" onClick={() => run(async () => { await cancelLogin(p.id); setUrl(''); setCode(''); setDcode(''); })}>Cancel</button></div>
               </div>
             )}
             {lerr && <div class="note err">{lerr}</div>}

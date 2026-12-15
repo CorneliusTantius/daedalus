@@ -1,5 +1,5 @@
 // The ONLY contract between the server and an agent SDK.
-// To add a new SDK: implement AgentProvider in src/providers/<name>.ts and add it to registry.ts.
+// To add a new SDK: implement Engine in src/engines/<name>.ts and add it to registry.ts.
 
 // Reasoning effort. "" / undefined = provider default. A provider lists the levels it can honor in `thinkingLevels`.
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
@@ -18,14 +18,14 @@ export interface RunOptions {
   prompt: string;
   session?: string;    // resume token from this chat's last { type: "session" } event; undefined on the first turn
   cwd: string;         // working directory the agent operates in
-  systemPrompt?: string; // the agent's own prompt. "" / omitted = the agent gets NO system prompt. Every provider must honor this (see AgentProvider.systemPrompt)
+  systemPrompt?: string; // the agent's own prompt. "" / omitted = the agent gets NO system prompt. Every provider must honor this (see Engine.systemPrompt)
   thinking?: ThinkingLevel; // omit for provider default; only set to a level in provider.thinkingLevels
   model?: string;      // provider-specific model id; omit for provider default
-  connectors?: Connector[]; // enabled MCP servers to give the agent (see AgentProvider.connectors)
+  connectors?: Connector[]; // enabled MCP servers to give the agent (see Engine.connectors)
   signal: AbortSignal; // aborted when the client disconnects or cancels
 }
 
-// A file from the user's existing install of the tool that Settings can copy into ~/.daedalus/<provider id>/.
+// A file from the user's existing install of the tool that Settings can copy into ~/.daedalus/engines/<engine id>/.
 export interface ImportSource {
   label: string; // shown in the UI, e.g. "Claude login"
   from: string;  // path relative to the user's home dir, e.g. ".claude/.credentials.json"
@@ -34,9 +34,9 @@ export interface ImportSource {
 
 // Interactive OAuth-style sign-in for a provider. One pending login at a time per provider.
 export interface LoginHandler {
-  loggedIn(): boolean;
-  start(): Promise<{ url: string }>;   // begins sign-in; the user opens `url` in any browser
-  submit(code: string): Promise<void>; // code pasted back from the browser; throws a user-readable Error on failure
+  loggedIn(): boolean | Promise<boolean>;
+  start(): Promise<{ url: string; code?: string }>; // begins sign-in; the user opens `url` in any browser. `code` = a one-time code to type there (device flow: no paste-back, the server finishes by itself)
+  submit?(code: string): Promise<void>; // code pasted back from the browser; throws a user-readable Error on failure
   cancel(): void;
   logout(): void;
 }
@@ -52,9 +52,9 @@ export interface CatalogEntry { id: string; name: string; configured: boolean; s
 
 export interface EndpointProbe { name?: string; baseUrl: string; apiKey: string; api?: string }
 
-export interface AgentProvider {
+export interface Engine {
   auth: AuthInfo;
-  catalog?(): Promise<CatalogEntry[]>; // engines that front many providers; keys are stored per entry id via setProviderKey
+  catalog?(): Promise<CatalogEntry[]>; // engines that front many providers; keys are stored per entry id via setEngineKey
   testEndpoint?(e: EndpointProbe): Promise<{ ok: boolean; message: string }>; // engines with custom endpoints: check one without saving
   // How run() applies opts.systemPrompt. Required for every provider; the app never sends the SDK's own prompt.
   //  "replace": the SDK's built-in prompt is swapped out for ours (preferred).

@@ -1,7 +1,7 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { DAEDALUS_HOME, dataDir } from "./paths.js";
+import { DAEDALUS_HOME } from "./paths.js";
 
 // ~/.daedalus/config.json is the single source of config. No env vars are read by the app.
 // Edit `port` / `apiKeys` by hand (e.g. "apiKeys": {"claude": "sk-ant-..."}); the UI edits the rest.
@@ -10,7 +10,7 @@ import { DAEDALUS_HOME, dataDir } from "./paths.js";
 export const ENDPOINT_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
 export interface Endpoint { name: string; baseUrl: string; apiKey: string; api?: string; headers?: Record<string, string>; models?: string[] }
 // keys (pi): API key per built-in pi provider id, e.g. {"openai": "sk-..."}.
-export interface ProviderConfig { env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
+export interface EngineConfig { env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
 // thinking "" = provider default; systemPrompt "" = none; cwd "" = the global workspace, "~" = home, else one of `workspaces`;
 // connectors / skills: ids this agent may use, null = every enabled one.
 export interface Agent { id: string; name: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
@@ -25,9 +25,9 @@ export interface Config {
   port: number;
   host: string;
   apiKeys: Record<string, string>; // keyed by provider id
-  providers: Record<string, ProviderConfig>; // per-provider extras, keyed by provider id
+  providers: Record<string, EngineConfig>; // per-provider extras, keyed by provider id
   connectors: Connector[];
-  disabledSkills: string[]; // skill ids switched off (skills live in ~/.daedalus/skills)
+  disabledSkills: string[]; // skill ids switched off (skills live in ~/.daedalus/data/skills)
 }
 // Starting prompt of the built-in agent; editable in Settings → Agents.
 export const DEFAULT_SYSTEM_PROMPT = `You are Daedalus, a personal agent. The user talks to you through a web chat from another device (phone or laptop), so they are not at the machine and cannot see your terminal.
@@ -47,7 +47,7 @@ How to reply: the chat renders Markdown.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
 const defaults: Config = { agents: [], defaultAgent: DEFAULT_AGENT, cwd: "", workspaces: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [] };
-const file = () => (dataDir("."), join(DAEDALUS_HOME, "config.json"));
+const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
 
 export const loadConfig = (): Config => {
   let raw: Record<string, unknown> = {};
@@ -70,8 +70,8 @@ export const setApiKey = (id: string, key: string) => {
   return !!key;
 };
 
-export const getProviderConfig = (id: string): ProviderConfig => loadConfig().providers[id] ?? {};
-export const getProviderEnv = (id: string) => getProviderConfig(id).env ?? {};
+export const getEngineConfig = (id: string): EngineConfig => loadConfig().providers[id] ?? {};
+export const getEngineEnv = (id: string) => getEngineConfig(id).env ?? {};
 
 export const getApiKey = (providerId: string) => loadConfig().apiKeys[providerId];
 
@@ -118,7 +118,7 @@ export const saveSettings = (s: Partial<Config>) => {
   return loadSettings();
 };
 
-export const setProviderConfig = (id: string, pc: ProviderConfig) => {
+export const setEngineConfig = (id: string, pc: EngineConfig) => {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(pc.env ?? {})) {
     if (!ENV_KEY.test(k) || typeof v !== "string") throw new Error(`bad env var: ${k}`);
@@ -142,7 +142,7 @@ export const setProviderConfig = (id: string, pc: ProviderConfig) => {
 };
 
 // Stores (or clears, with "") the API key of one sub-provider of an engine, e.g. pi's "openai".
-export const setProviderKey = (id: string, sub: string, key: string) => {
+export const setEngineKey = (id: string, sub: string, key: string) => {
   if (!/^[A-Za-z0-9._-]{1,60}$/.test(sub)) throw new Error(`bad provider id: ${sub}`);
   const c = loadConfig(), keys = { ...c.providers[id]?.keys };
   if (key) keys[sub] = key; else delete keys[sub];

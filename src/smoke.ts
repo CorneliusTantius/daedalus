@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DAEDALUS_HOME } from "./paths.js";
-import { setProviderResolver } from "./chats.js";
+import { DATA } from "./paths.js";
+import { setEngineResolver } from "./chats.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./routines.js";
-import type { AgentProvider } from "./providers/types.js";
+import { cleanup, listRepos, prepare } from "./worktrees.js";
+import type { Engine } from "./engines/types.js";
 
-const fake: AgentProvider = {
+const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal }) {
     yield { type: "text", text: "hi " + prompt };
@@ -16,7 +19,7 @@ const fake: AgentProvider = {
     yield { type: "text", text: "end" };
   },
 };
-setProviderResolver(() => fake); // chats now come from the default agent, so the stub answers for any provider id
+setEngineResolver(() => fake); // chats now come from the default agent, so the stub answers for any provider id
 
 const srv = createServer(handler).listen(0, "127.0.0.1");
 await new Promise((r) => srv.once("listening", r));
@@ -33,7 +36,7 @@ assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).s
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "yo" })).status, 202);
 const c = await waitIdle(id);
 assert.deepEqual(c.events.map((e: { type: string }) => e.type), ["user", "text", "text", "done"]);
-const lines = readFileSync(join(DAEDALUS_HOME, "chats", `${id}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+const lines = readFileSync(join(DATA, "chats", `${id}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
 assert.equal(lines[0].type, "meta");
 assert.equal(lines.length, 5);
 
@@ -60,9 +63,9 @@ assert.equal((await call(`/api/chats/${id}`)).status, 200);
 assert.equal((await call(`/api/chats/${id}`, "DELETE")).status, 204);
 assert.equal((await call(`/api/chats/${id}`)).status, 404);
 assert.equal((await call(`/api/chats/${id2}`, "DELETE")).status, 204);
-const provs = await (await call("/api/providers")).json();
+const provs = await (await call("/api/engines")).json();
 assert.ok(provs.every((x: { hasKey: boolean }) => typeof x.hasKey === "boolean"));
-assert.deepEqual((await (await call(`/api/providers/${provs[0].id}/models`)).json()).models.constructor, Array);
+assert.deepEqual((await (await call(`/api/engines/${provs[0].id}/models`)).json()).models.constructor, Array);
 // routines: validation, create-only, run opens a chat with the instruction, schedule math
 const agentId = (await (await call("/api/settings")).json()).defaultAgent;
 const rt = { id: "t1", name: "T", agent: agentId, prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
@@ -80,5 +83,61 @@ assert.ok(!isDue(base2, at(8, 29)) && isDue(base2, at(8, 30)));
 assert.ok(!isDue({ ...base2, lastRun: at(8, 30).getTime() }, at(9, 0))); // already ran this slot
 assert.ok(!isDue({ ...base2, schedule: { kind: "daily", time: "08:30", days: [2] } }, at(9, 0))); // wrong weekday
 assert.ok(isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(1, 0)) && !isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(0, 59)));
+// task board: create, validation, move lane (goes last), delete
+const t1 = await (await call("/api/tasks", "POST", { title: "A" })).json();
+const t2 = await (await call("/api/tasks", "POST", { title: "B", lane: "ready" })).json();
+assert.equal(t1.lane, "todo");
+assert.equal((await call("/api/tasks", "POST", { title: "" })).status, 400);
+assert.equal((await call("/api/tasks", "POST", { title: "x", lane: "nope" })).status, 400);
+assert.equal((await call(`/api/tasks/${t1.id}`, "PATCH", { lane: "ready" })).status, 200);
+assert.deepEqual((await (await call("/api/tasks")).json()).map((t: { id: string; lane: string }) => [t.id, t.lane]), [[t2.id, "ready"], [t1.id, "ready"]]);
+assert.equal((await call("/api/tasks/nope", "PATCH", { title: "z" })).status, 404);
+assert.equal((await call(`/api/tasks/${t1.id}`, "DELETE")).status, 204);
+assert.equal((await call(`/api/tasks/${t2.id}`, "DELETE")).status, 204);
+// triggered lanes: entering one starts a chat with the card's agent
+assert.equal((await call("/api/lanes/nope", "PUT", { run: true })).status, 400);
+assert.equal((await call("/api/lanes/review", "PUT", { run: true })).status, 200);
+assert.equal((await call("/api/tasks", "POST", { title: "x", agent: "ghost" })).status, 400);
+const t3 = await (await call("/api/tasks", "POST", { title: "Ship it", description: "details", agent: agentId })).json();
+assert.ok(!t3.chat); // todo is not triggered
+const moved = await (await call(`/api/tasks/${t3.id}`, "PATCH", { lane: "review" })).json();
+assert.ok(moved.chat);
+const rc = await waitIdle(moved.chat);
+assert.ok(rc.events[0].text.includes("Ship it") && rc.events[0].text.includes("Review"));
+assert.equal((await call(`/api/tasks/${t3.id}`, "DELETE")).status, 204);
+await call("/api/lanes/review", "PUT", { run: false });
+assert.equal((await (await call("/api/tasks-settings")).json()).max, 5);
+assert.equal((await call("/api/tasks-settings", "PUT", { max: 0 })).status, 400);
+assert.equal((await (await call("/api/tasks-settings", "PUT", { max: 2 })).json()).max, 2);
+await call("/api/tasks-settings", "PUT", { max: 5 });
+
+// Concluded: only from the web page; Concluded cannot be triggered
+const UI = { ...H, "x-daedalus-ui": "1" };
+assert.equal((await call("/api/lanes/concluded", "PUT", { run: true })).status, 400);
+const t4 = await (await call("/api/tasks", "POST", { title: "Approve me" })).json();
+assert.equal((await call(`/api/tasks/${t4.id}`, "PATCH", { lane: "concluded" })).status, 400);
+assert.equal((await call(`/api/tasks/${t4.id}`, "PATCH", { lane: "concluded" }, UI)).status, 200);
+assert.equal((await call(`/api/tasks/${t4.id}`, "DELETE")).status, 204);
+assert.equal((await call("/api/tasks", "POST", { title: "x", repos: ["nope"] })).status, 400);
+
+// worktrees: one per repo under a per-card folder; cleanup keeps dirty ones and unmerged branches
+const ws = mkdtempSync(join(tmpdir(), "dws-"));
+const sh = (cwd: string, c: string) => execSync(c, { cwd, stdio: "pipe" });
+for (const r of ["api", "web"]) { mkdirSync(join(ws, r)); sh(join(ws, r), "git init -q -b main && git -c user.email=a@b -c user.name=t commit -q --allow-empty -m init"); }
+mkdirSync(join(ws, "notrepo"));
+assert.deepEqual(listRepos(ws), ["api", "web"]);
+const p1 = prepare("abcd1234", "Fix it", ws, ["api", "web"]);
+assert.equal(p1.cwd, join(DATA, "worktrees", "abcd1234"));
+assert.ok(existsSync(join(p1.cwd, "api", ".git")) && existsSync(join(p1.cwd, "web", ".git")));
+assert.throws(() => prepare("abcd1234", "Fix it", ws, ["notrepo"]));
+writeFileSync(join(p1.cwd, "web", "wip.txt"), "x");
+sh(join(p1.cwd, "api"), "git -c user.email=a@b -c user.name=t commit -q --allow-empty -m work");
+const kept = cleanup("abcd1234", ws, ["api", "web"], p1.branch);
+assert.equal(kept.length, 2);
+assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) => k.startsWith("api: branch") && k.includes("not merged")));
+rmSync(join(p1.cwd, "web", "wip.txt"));
+assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
+assert.ok(!existsSync(join(p1.cwd, "web")));
+rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
 console.log("smoke ok");
 srv.close(); process.exit(0);

@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "./config.js";
-import { DAEDALUS_HOME } from "./paths.js";
+import { DATA } from "./paths.js";
 import { getChat, newAgentChat, renameChat, sendMessage } from "./chats.js";
 
 // A routine = an agent + an instruction + a schedule. Each run opens a fresh chat with that agent and sends the instruction.
-// Stored in ~/.daedalus/routines.json. Times are the server's local time.
+// Stored in ~/.daedalus/data/routines.json. Times are the server's local time.
 export type Schedule = { kind: "interval"; minutes: number } | { kind: "daily"; time: string; days: number[] }; // days: 0 = Sunday; [] = every day
 export interface Routine {
   id: string; name: string; agent: string; prompt: string; schedule: Schedule; enabled: boolean;
@@ -13,7 +13,7 @@ export interface Routine {
 }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-const file = () => join(DAEDALUS_HOME, "routines.json");
+const file = () => join(DATA, "routines.json");
 const MIN_MINUTES = 5; // guards against a runaway loop burning the user's quota
 
 export const loadRoutines = (): Routine[] => {

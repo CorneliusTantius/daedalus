@@ -1,13 +1,13 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { dataDir } from "./paths.js";
-import type { AgentProvider } from "./providers/types.js";
+import { engineDir } from "./paths.js";
+import type { Engine } from "./engines/types.js";
 
-// Copies login files from the user's normal install into ~/.daedalus/<id>/ (paths are declared by each provider).
-const abs = (p: AgentProvider, s: { from: string; to: string }) => ({ from: join(homedir(), s.from), to: join(dataDir(p.id), s.to) });
+// Copies login files from the user's normal install into ~/.daedalus/engines/<id>/ (paths are declared by each provider).
+const abs = (p: Engine, s: { from: string; to: string }) => ({ from: join(homedir(), s.from), to: join(engineDir(p.id), s.to) });
 
-export const detectImport = (p: AgentProvider) => {
+export const detectImport = (p: Engine) => {
   const found = (p.importSources ?? []).map((s) => ({ label: s.label, shown: `~/${s.from}`, ...abs(p, s) }))
     .filter((s) => existsSync(s.from));
   return {
@@ -16,7 +16,7 @@ export const detectImport = (p: AgentProvider) => {
   };
 };
 
-export const runImport = (p: AgentProvider) => {
+export const runImport = (p: Engine) => {
   const copied: string[] = [];
   for (const s of p.importSources ?? []) {
     const { from, to } = abs(p, s);

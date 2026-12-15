@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { createOpencodeClient, type OpencodeClient } from "@opencode-ai/sdk";
-import { getApiKey, getProviderEnv } from "../config.js";
-import { dataDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../config.js";
+import { engineDir } from "../paths.js";
 import { withSystemPrompt } from "./common.js";
-import type { AgentEvent, AgentProvider, RunOptions } from "./types.js";
+import type { AgentEvent, Engine, RunOptions } from "./types.js";
 
 // Only bash is enabled. "*" disables everything else (edit, write, webfetch, task, todo, MCP, ...); the named ones are belt and braces.
 const OFF = ["*", "edit", "write", "patch", "read", "grep", "glob", "list", "webfetch", "task", "todowrite", "todoread", "skill"];
@@ -40,10 +40,10 @@ function startServer(): Promise<OpencodeClient> {
     const bin = findBin();
     if (!bin) throw new Error(NOT_FOUND);
     const port = await freePort();
-    const root = dataDir("opencode");
-    const sub = (n: string) => dataDir(join("opencode", n));
+    const root = engineDir("opencode");
+    const sub = (n: string) => engineDir(join("opencode", n));
     const p = spawn(bin, ["serve", "--hostname=127.0.0.1", `--port=${port}`], {
-      env: { ...process.env, ...getProviderEnv("opencode"), OPENCODE_CONFIG_CONTENT: JSON.stringify(CONFIG), XDG_CONFIG_HOME: sub("config"), XDG_DATA_HOME: sub("data"), XDG_STATE_HOME: sub("state"), XDG_CACHE_HOME: join(root, "cache") },
+      env: { ...process.env, ...getEngineEnv("opencode"), OPENCODE_CONFIG_CONTENT: JSON.stringify(CONFIG), XDG_CONFIG_HOME: sub("config"), XDG_DATA_HOME: sub("data"), XDG_STATE_HOME: sub("state"), XDG_CACHE_HOME: join(root, "cache") },
     });
     proc = p;
     await new Promise<void>((res, rej) => {
@@ -148,6 +148,6 @@ async function models() {
   );
 }
 
-export const opencode: AgentProvider = { id: "opencode", label: "OpenCode", systemPrompt: "prepend", connectors: true, run, models,
+export const opencode: Engine = { id: "opencode", label: "OpenCode", systemPrompt: "prepend", connectors: true, run, models,
   auth: { account: "OpenCode login", key: { label: "Provider API key", hint: "Stored for the provider of the model each agent picks (Anthropic, OpenAI, ...)." } },
   importSources: [{ label: "OpenCode login", from: ".local/share/opencode/auth.json", to: "data/opencode/auth.json" }] };

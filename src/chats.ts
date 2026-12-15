@@ -7,8 +7,8 @@ import { withSkills } from "./skills.js";
 import { withMemory } from "./memory.js";
 import { withOAuth } from "./oauth.js";
 import { dataDir } from "./paths.js";
-import { getProvider } from "./providers/registry.js";
-import type { AgentEvent, AgentProvider } from "./providers/types.js";
+import { getEngine } from "./engines/registry.js";
+import type { AgentEvent, Engine } from "./engines/types.js";
 
 export type Meta = { type: "meta"; id: string; provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string };
@@ -23,9 +23,9 @@ const fileOf = (id: string) => join(dir(), `${id}.jsonl`);
 const cache = new Map<string, Chat>();
 
 // Overridable so tests can inject a stub provider without touching the registry.
-let resolve: (id: string) => AgentProvider | undefined = getProvider;
-export const hasProvider = (id: string) => !!resolve(id);
-export const setProviderResolver = (f: typeof resolve) => { resolve = f; };
+let resolve: (id: string) => Engine | undefined = getEngine;
+export const hasEngine = (id: string) => !!resolve(id);
+export const setEngineResolver = (f: typeof resolve) => { resolve = f; };
 
 const load = (id: string): Chat | undefined => {
   if (!validId(id)) return;
@@ -51,11 +51,17 @@ export const createChat = (o: { provider: string; model: string; thinking?: stri
   return meta.id;
 };
 
+/** The folder an agent's chats start in (its own workspace, else the global one, else home). */
+export const agentCwd = (agentId?: string) => {
+  const cfg = loadConfig(), a = cfg.agents.find((x) => x.id === (agentId ?? cfg.defaultAgent));
+  return (a ? (a.cwd === "~" ? "" : a.cwd || cfg.cwd) : cfg.cwd) || homedir();
+};
+
 /** A fresh chat set up from an agent profile. Throws Error with a user-facing message. */
 export const newAgentChat = (agentId?: string, cwd?: string) => {
   const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? cfg.defaultAgent));
   if (!agent) throw new Error("unknown agent");
-  if (!hasProvider(agent.provider)) throw new Error(`agent "${agent.name}" uses an unknown engine`);
+  if (!hasEngine(agent.provider)) throw new Error(`agent "${agent.name}" uses an unknown engine`);
   const { provider, model, thinking, systemPrompt } = agent;
   return createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? (agent.cwd === "~" ? "" : agent.cwd || cfg.cwd) });
 };
