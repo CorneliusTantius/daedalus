@@ -151,9 +151,10 @@ dialog.settings>form{max-height:100dvh}
 .pane{max-width:44rem}
 .pane .lead{margin:.25rem 0 0}
 .sec{margin-top:1rem;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:var(--r2)}
-.panel .sec h4{margin:0;font-size:.95rem;font-weight:600;text-transform:none;letter-spacing:0;color:var(--fg)}
+.panel .sec h4{margin:0 0 .75rem;font-size:.95rem;font-weight:600;text-transform:none;letter-spacing:0;color:var(--fg)}
 .sec>.hint{margin:.15rem 0 .75rem}
 .sec>.inline,.sec>.import{margin-top:.5rem}
+.sec h4+*,.sec h4+.inline,.sec h4+.import,.sec h4+label{margin-top:0}
 .sec label{margin-top:1rem}
 .uses{list-style:none;margin:.5rem 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
 .uses li{display:flex;align-items:baseline;gap:var(--gap);padding:.35rem .6rem;border-radius:var(--r);background:var(--panel2)}
@@ -247,8 +248,7 @@ h1{text-shadow:0 0 14px color-mix(in srgb,var(--acc) 35%,transparent)}
 textarea.mono{font-family:ui-monospace,monospace;font-size:.85rem;line-height:1.5;min-height:12rem}
 .sec.danger{border-color:color-mix(in srgb,var(--err) 35%,var(--line))}
 .panel .sec.danger h4{color:var(--err)}
-.sec.danger .btn.danger{margin-top:.25rem}
-.sec .rowed+.btn,.sec>.btn{margin-top:.25rem}
+.sec .rowed+.btn{margin-top:.25rem}
 
 /* toggle switch */
 :is(dialog,.page) label.switch{display:inline-flex;align-items:center;gap:var(--gap);margin:0;color:var(--fg);font-size:.9rem;cursor:pointer}
@@ -279,7 +279,7 @@ textarea.mono{font-family:ui-monospace,monospace;font-size:.85rem;line-height:1.
 
 /* engine page */
 .method{padding:.9rem 0;border-top:1px solid var(--line)}
-.sec>.hint+.method{border-top:0;padding-top:.25rem}
+.sec h4+.method{border-top:0;padding-top:0}
 .method:last-child{padding-bottom:0}
 .mhead{display:flex;align-items:center;gap:var(--gap);margin-bottom:.5rem}
 .mhead b{font-weight:600}
@@ -305,7 +305,6 @@ textarea.mono{font-family:ui-monospace,monospace;font-size:.85rem;line-height:1.
 .litem .lt .chip{margin-left:.25rem}
 .cat .crow .t{flex-direction:row;align-items:baseline;gap:.6rem}
 .ep textarea.mono{min-height:5rem}
-.sec h4+label.switch{margin-top:.6rem}
 
 /* list screens in the main area */
 main.wide{max-width:none;margin:0}

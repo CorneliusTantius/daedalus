@@ -23,8 +23,7 @@ export function MemoryPage() {
         <div class="sbody">
           <div class="panel">
             <div class="pane wide">
-              <p class="hint lead">Long-term notes shared by every agent. They are shown to the agent at the start of each message, and agents add to them on their own when they learn something worth keeping.</p>
-              <Sec title="memory.md" hint="Stored at ~/.daedalus/memory.md. Plain Markdown; edit it here or in any editor.">
+              <Sec title="memory.md">
                 <textarea class="mono memory" aria-label="Memory" value={text} onInput={(e) => setText(e.currentTarget.value)} />
               </Sec>
             </div>

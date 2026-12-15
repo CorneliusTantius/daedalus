@@ -9,7 +9,7 @@ const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 // Picks which connectors / skills an agent may use: everything enabled (null) or a chosen subset.
 function Scope({ noun, items, value, set }: { noun: string; items: { id: string; name: string; enabled: boolean }[]; value: string[] | null; set: (v: string[] | null) => void }) {
-  if (!items.length) return <p class="hint">No {noun} yet. Add some from the sidebar.</p>;
+  if (!items.length) return <p class="hint">No {noun} yet.</p>;
   return (
     <div class="scope">
       <Switch checked={value === null} onChange={(all) => set(all ? null : items.filter((i) => i.enabled).map((i) => i.id))} label={`All enabled ${noun}`} />
@@ -120,7 +120,6 @@ export function AgentsPage() {
           <h3 class="ptitle">{cur.name || 'Untitled'}</h3>
           {cur.id === s.defaultAgent && <span class="chip ok">default</span>}
         </div>
-        <p class="hint lead">A saved setup for chats: which engine and model to use, how it behaves, where it works and what it may use. Changes apply to new chats; workspace, connector and skill access also applies to existing ones.</p>
 
         <Sec title="General">
           <Field id="aname" label="Name">
@@ -134,33 +133,31 @@ export function AgentsPage() {
           <Models a={cur} set={set} />
         </Sec>
 
-        <Sec title="System prompt" hint={prov?.systemPrompt === 'prepend' ? 'This engine cannot replace its built-in prompt, so this text is put in front of the first message. Empty means none.' : 'Replaces the engine\'s built-in prompt. Empty means none.'}>
+        <Sec title="System prompt">
           <textarea class="mono" aria-label="System prompt" rows={8} value={cur.systemPrompt} placeholder="You are…" onInput={(e) => set({ ...cur, systemPrompt: e.currentTarget.value })} />
         </Sec>
 
-        <Sec title="Workspace" hint="The folder new chats of this agent start in.">
+        <Sec title="Workspace">
           <select aria-label="Workspace" value={cur.cwd} onChange={(e) => set({ ...cur, cwd: e.currentTarget.value })}>
             <option value="">Same as Settings ({wsLabel(s.cwd)})</option>
             <option value="~">Home directory (~)</option>
             {s.workspaces.map((w) => <option value={w}>{w}</option>)}
           </select>
-          <div class="hint">Add folders in Settings → Workspaces.</div>
         </Sec>
 
-        <Sec title="Connectors" hint="Which MCP servers this agent can use. Servers switched off in Connectors stay off.">
+        <Sec title="Connectors">
           <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cur.connectors} set={(v) => set({ ...cur, connectors: v })} />
         </Sec>
 
-        <Sec title="Skills" hint="Which skills this agent is told about. Skills switched off in Skills stay off.">
+        <Sec title="Skills">
           <Scope noun="skills" items={skills.value.map((k) => ({ id: k.id, name: k.id, enabled: k.enabled }))} value={cur.skills} set={(v) => set({ ...cur, skills: v })} />
         </Sec>
 
         <Sec title="Default">
           <Switch checked={cur.id === s.defaultAgent} onChange={(on) => on && setS({ ...s, defaultAgent: cur.id })} label="Use for new chats" />
-          <div class="hint">{cur.id === s.defaultAgent ? 'This is the default agent. Make another agent the default to change it.' : 'New chats use the default agent unless you pick one in the sidebar.'}</div>
         </Sec>
 
-        <Sec title="Danger zone" hint={cur.id === 'daedalus' ? 'The built-in agent cannot be deleted.' : 'Deletes this agent. Applies when you press Save.'} danger>
+        <Sec title="Danger zone" danger>
           <button class="btn danger" type="button" disabled={cur.id === 'daedalus'} onClick={del}>Delete agent</button>
         </Sec>
       </>}

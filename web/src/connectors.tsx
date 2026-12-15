@@ -55,7 +55,7 @@ export function ConnectorsPage() {
     <ListPage id="conn" title="Connectors" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={rows.map((r) => ({ key: r.key, title: r.name || r.id || 'Untitled', sub: r.type === 'http' ? r.url : r.command, on: r.enabled }))}
       addLabel="Add connector" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
-      empty="No connectors yet. Add one to give your agents extra tools.">
+      empty="No connectors yet.">
       {cur && <>
         <div class="phead">
           <h3 class="ptitle">{cur.name || 'Untitled'}</h3>
@@ -63,7 +63,7 @@ export function ConnectorsPage() {
           <span class="grow" />
           <Switch checked={cur.enabled} onChange={(enabled) => set({ enabled })} label="Enabled" />
         </div>
-        <p class="hint lead">An MCP server your agents can use. Enabled connectors apply to every chat message.{lacking.length > 0 && ` Not used by ${lacking.join(', ')} (no MCP support wired up yet).`}</p>
+        {lacking.length > 0 && <p class="hint">Not used by {lacking.join(', ')}.</p>}
 
         <Sec title="General">
           <Field id="cname" label="Name">
@@ -78,29 +78,29 @@ export function ConnectorsPage() {
         </Sec>
 
         {cur.type === 'stdio' ? <>
-          <Sec title="Command" hint="The program that starts the server on this machine.">
+          <Sec title="Command">
             <Field id="ccmd" label="Command">
               <input id="ccmd" value={cur.command} placeholder="npx" autocomplete="off" onInput={(e) => set({ command: e.currentTarget.value })} />
             </Field>
-            <Field id="cargs" label="Arguments" hint={'Separated by spaces; use "double quotes" around an argument that contains spaces.'}>
+            <Field id="cargs" label="Arguments">
               <input id="cargs" value={cur.args} placeholder="-y @modelcontextprotocol/server-filesystem /data" autocomplete="off" onInput={(e) => set({ args: e.currentTarget.value })} />
             </Field>
           </Sec>
-          <Sec title="Environment" hint="Variables passed to the command.">
+          <Sec title="Environment">
             <KV rows={cur.env} set={(env) => set({ env })} keyLabel="Variable name" keyPh="KEY" valPh="value" addLabel="Add variable" />
           </Sec>
         </> : <>
-          <Sec title="Connection" hint="Address of the remote MCP server.">
+          <Sec title="Connection">
             <Field id="curl" label="URL">
               <input id="curl" value={cur.url} placeholder="https://example.com/mcp" autocomplete="off" onInput={(e) => set({ url: e.currentTarget.value })} />
             </Field>
           </Sec>
-          <Sec title="Headers" hint="Header auth only; browser sign-in (OAuth) is not supported.">
+          <Sec title="Headers">
             <KV rows={cur.headers} set={(headers) => set({ headers })} keyLabel="Header name" keyPh="Authorization" valPh="Bearer …" addLabel="Add header" />
           </Sec>
         </>}
 
-        <Sec title="Danger zone" hint="Removes this connector for every agent. Applies when you press Save." danger>
+        <Sec title="Danger zone" danger>
           <button class="btn danger" type="button" onClick={del}>Delete connector</button>
         </Sec>
       </>}

@@ -52,25 +52,24 @@ export function RoutinesPage() {
     <ListPage id="routine" title="Routines" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={rows.map((r) => ({ key: r.key, title: r.name || 'New routine', sub: r.isNew ? '' : when(r), on: r.enabled }))}
       addLabel="Add routine" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
-      empty="No routines yet. Add one to have an agent do a job on a schedule.">
+      empty="No routines yet.">
       {cur && s && <>
         <div class="phead">
           <h3 class="ptitle">{cur.name || 'New routine'}</h3>
           <span class="grow" />
           <Switch checked={cur.enabled} onChange={(enabled) => set({ enabled })} label="Enabled" />
         </div>
-        <p class="hint lead">An agent does a job on a schedule. Each run opens a new chat with the agent and sends it the instruction. Runs use the server's clock and only happen while Daedalus is running.</p>
 
         <Sec title="General">
           <Field id="rtname" label="Name">
             <input id="rtname" value={cur.name} placeholder="Morning digest" autocomplete="off" onInput={(e) => set({ name: e.currentTarget.value })} />
           </Field>
           {cur.isNew && (
-            <Field id="rtid" label="ID" hint="Lowercase letters, digits and dashes. Leave empty to use the name. Cannot be changed later.">
+            <Field id="rtid" label="ID">
               <input id="rtid" value={cur.id} placeholder={slug(cur.name) || 'morning-digest'} autocomplete="off" onInput={(e) => set({ id: e.currentTarget.value })} />
             </Field>
           )}
-          <Field id="rtagent" label="Agent" hint="The agent's engine, workspace, connectors and skills all apply to the run.">
+          <Field id="rtagent" label="Agent">
             <select id="rtagent" value={cur.agent} onChange={(e) => set({ agent: e.currentTarget.value })}>
               {!agents.some((a) => a.id === cur.agent) && <option value={cur.agent}>{cur.agent || 'Choose an agent'} (missing)</option>}
               {agents.map((a) => <option value={a.id}>{a.name}</option>)}
@@ -78,11 +77,11 @@ export function RoutinesPage() {
           </Field>
         </Sec>
 
-        <Sec title="Instruction" hint="Sent as the first message. Nobody is there to answer questions, so make it complete, including where to put the result.">
+        <Sec title="Instruction">
           <textarea class="mono" aria-label="Instruction" rows={8} value={cur.prompt} placeholder="Check the repo for new issues and write a short summary to ~/notes/issues.md" onInput={(e) => set({ prompt: e.currentTarget.value })} />
         </Sec>
 
-        <Sec title="Schedule" hint="Server local time.">
+        <Sec title="Schedule">
           <Field id="rtkind" label="Repeat">
             <select id="rtkind" value={s.kind} onChange={(e) => set({ schedule: e.currentTarget.value === 'interval' ? { kind: 'interval', minutes: 60 } : { kind: 'daily', time: '09:00', days: [] } })}>
               <option value="daily">At a time of day</option>
@@ -90,7 +89,7 @@ export function RoutinesPage() {
             </select>
           </Field>
           {s.kind === 'interval' ? (
-            <Field id="rtmin" label="Minutes between runs" hint="At least 5. 60 = hourly, 1440 = daily.">
+            <Field id="rtmin" label="Minutes between runs (at least 5)">
               <input id="rtmin" type="number" min={5} max={10080} value={s.minutes} onInput={(e) => set({ schedule: { kind: 'interval', minutes: Number(e.currentTarget.value) } })} />
             </Field>
           ) : <>
@@ -101,7 +100,6 @@ export function RoutinesPage() {
             <div class="seg" role="group" aria-label="Days">
               {DAYS.map((n, d) => <button type="button" class={s.days.includes(d) ? 'btn on' : 'btn'} aria-pressed={s.days.includes(d)} onClick={() => toggleDay(d)}>{n}</button>)}
             </div>
-            <div class="hint">{s.days.length ? 'Only on the selected days.' : 'None selected means every day.'} If Daedalus was off at the time, it runs once when it starts again that day.</div>
           </>}
         </Sec>
 
@@ -114,7 +112,7 @@ export function RoutinesPage() {
           </div>
         </Sec>}
 
-        <Sec title="Danger zone" hint={cur.isNew ? 'Discards this unsaved routine.' : 'Deletes the routine. Applies when you press Save. Past chats are kept.'} danger>
+        <Sec title="Danger zone" danger>
           <button class="btn danger" type="button" onClick={del}>Delete routine</button>
         </Sec>
       </>}

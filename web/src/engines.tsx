@@ -39,13 +39,13 @@ function Catalog({ p, setErr }: { p: Provider; setErr: (s: string) => void }) {
   const shown = (list ?? []).filter((c) => !q.trim() || `${c.name} ${c.id}`.toLowerCase().includes(q.trim().toLowerCase()));
   const n = (list ?? []).filter((c) => c.configured).length;
   return (
-    <Sec title="Providers" hint={list ? `${n} of ${list.length} ready to use. Each provider takes its own API key.` : 'Loading providers…'}>
+    <Sec title="Providers">
       <input type="search" aria-label="Filter providers" placeholder="Filter providers" value={q} autocomplete="off" onInput={(e) => setQ(e.currentTarget.value)} />
       <ul class="cat">
         {shown.map((c) => (
           <li>
             <div class="crow">
-              <span class="t">{c.name}<span class="hint">{c.id}</span></span>
+              <span class="t">{c.name}</span>
               <span class={c.configured ? 'chip ok' : 'chip'}>{c.configured ? SOURCE[c.source] ?? 'Ready' : 'No key'}</span>
               <button class="btn" type="button" onClick={() => { setEdit(edit === c.id ? '' : c.id); setVal(''); }}>{c.hasKey ? 'Change key' : 'Set key'}</button>
             </div>
@@ -74,7 +74,7 @@ function Endpoints({ p, d, setD }: { p: Provider; d: Draft; setD: (d: Draft) => 
     catch (x) { setRes({ ...res, [i]: { ok: false, message: (x as Error).message } }); }
   };
   return (
-    <Sec title="Custom endpoints" hint="Your own model servers: a LiteLLM proxy, Ollama, vLLM, OpenRouter-style gateways. Each appears as <name>/<model id>. Saved with the Save button.">
+    <Sec title="Custom endpoints">
       {d.endpoints.map((r, i) => (
         <div class="ep">
           <div class="inline">
@@ -138,9 +138,8 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
         <h3 class="ptitle">{p.label}</h3>
         <span class={p.hasKey || p.subKeys || signedIn ? 'chip ok' : 'chip'}>{status}</span>
       </div>
-      <p class="hint lead">Credentials and environment for this engine. Agents choose it in Agents.</p>
 
-      <Sec title="Authentication" hint={`${p.label} works with ${how || 'its own configuration'}.${account && keyInfo ? ' Pick one.' : ''}`}>
+      <Sec title="Authentication">
         {account && keyInfo && (
           <div class="seg" role="group" aria-label="Sign-in method">
             <button type="button" class={mode === 'account' ? 'btn on' : 'btn'} aria-pressed={mode === 'account'} onClick={() => { if (mode === 'account') return; if (!p.hasKey || confirm('Switching to the account removes the saved API key. Continue?')) { setMode('account'); if (p.hasKey) keyAct(''); } }}>Account</button>
@@ -170,14 +169,13 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
                 <div><button class="btn" type="button" onClick={() => run(async () => { await cancelLogin(p.id); setUrl(''); setCode(''); })}>Cancel</button></div>
               </div>
             )}
-            {ok && <div class="hint">Logged in.</div>}
             {lerr && <div class="note err">{lerr}</div>}
             {p.import.found.length > 0 ? (
               <div class="import">
                 <span class="t">Existing login found: {p.import.found.map((f) => f.from).join(', ')}</span>
                 <button class="btn" type="button" onClick={async () => { try { await importLogin(p.id); setErr(''); } catch (x) { setErr((x as Error).message); } }}>{p.import.imported ? 'Re-import' : 'Import'}</button>
               </div>
-            ) : !p.login && <div class="hint">Sign in with the {p.label} command line tool on this machine, then import it here. Only the login file is copied, never history.</div>}
+            ) : !p.login && <div class="hint">Sign in with the {p.label} CLI first, then import.</div>}
           </div>
         )}
         {keyInfo && (!account || mode === 'key') && (
@@ -188,23 +186,22 @@ export function ProviderPane({ p, d, setD, setErr }: { p: Provider; d: Draft; se
               <button class="btn" type="button" disabled={!key} onClick={() => keyAct(key)}>Save key</button>
               <button class="btn" type="button" disabled={!p.hasKey} onClick={() => keyAct('')}>Clear</button>
             </div>
-            <div class="hint">{keyInfo.hint} Applied immediately.</div>
+            
           </div>
         )}
-        {!account && !keyInfo && <div class="hint">Authentication is set per provider below.</div>}
       </Sec>
 
       {p.hasCatalog && <Catalog p={p} setErr={setErr} />}
       {p.canProbe && <Endpoints p={p} d={d} setD={setD} />}
 
-      <Sec title="Environment" hint="Extra variables passed to this engine when it runs (for example a base URL). Saved with the Save button.">
+      <Sec title="Environment">
         <KV rows={d.env} set={(env) => setD({ ...d, env })} keyLabel="Variable name" keyPh="KEY" valPh="value" addLabel="Add variable" />
       </Sec>
 
       <Sec title="Agents using this engine">
         {users.length
           ? <ul class="uses">{users.map((a) => <li><span class="t">{a.name}</span><span class="hint">{a.model || 'default model'}</span></li>)}</ul>
-          : <p class="hint">None yet. Pick this engine on an agent in Agents.</p>}
+          : <p class="hint">None yet.</p>}
       </Sec>
     </div>
   );
