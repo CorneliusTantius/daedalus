@@ -11,6 +11,8 @@ export type AgentEvent =
   | { type: "error"; message: string }
   | { type: "done" };
 
+import type { Connector } from "../config.js";
+
 export interface RunOptions {
   chatId: string;      // stable per conversation; providers keep their own session state keyed by it
   prompt: string;
@@ -19,6 +21,7 @@ export interface RunOptions {
   systemPrompt?: string; // the agent's own prompt. "" / omitted = the agent gets NO system prompt. Every provider must honor this (see AgentProvider.systemPrompt)
   thinking?: ThinkingLevel; // omit for provider default; only set to a level in provider.thinkingLevels
   model?: string;      // provider-specific model id; omit for provider default
+  connectors?: Connector[]; // enabled MCP servers to give the agent (see AgentProvider.connectors)
   signal: AbortSignal; // aborted when the client disconnects or cancels
 }
 
@@ -38,12 +41,28 @@ export interface LoginHandler {
   logout(): void;
 }
 
+// What this engine accepts for authentication; drives its Settings page.
+export interface AuthInfo {
+  account?: string;                    // name of the account sign-in the engine supports (in-app `login`, or importing an existing install), e.g. "Claude account"
+  key?: { label: string; hint: string }; // the single API key field; omit when keys are per sub-provider (see catalog)
+}
+
+// A sub-provider an engine can talk to (pi: anthropic, openai, ...), with whether it has credentials.
+export interface CatalogEntry { id: string; name: string; configured: boolean; source: string; hasKey: boolean }
+
+export interface EndpointProbe { name?: string; baseUrl: string; apiKey: string; api?: string }
+
 export interface AgentProvider {
+  auth: AuthInfo;
+  catalog?(): Promise<CatalogEntry[]>; // engines that front many providers; keys are stored per entry id via setProviderKey
+  testEndpoint?(e: EndpointProbe): Promise<{ ok: boolean; message: string }>; // engines with custom endpoints: check one without saving
   // How run() applies opts.systemPrompt. Required for every provider; the app never sends the SDK's own prompt.
   //  "replace": the SDK's built-in prompt is swapped out for ours (preferred).
   //  "prepend": the SDK has no way to replace it, so ours is put in front of the first user message (see withSystemPrompt).
   // Tools: every provider must also expose ONLY a shell tool (Bash) and ToolSearch (if the SDK has one), nothing else.
   systemPrompt: "replace" | "prepend";
+  // true if run() hands opts.connectors (MCP servers) to the SDK, pre-approved since runs are headless. false = ignored.
+  connectors: boolean;
   thinkingLevels?: ThinkingLevel[]; // levels this SDK can honor (omit if it has no such control); the UI only offers these
   login?: LoginHandler;
   importSources?: ImportSource[]; // existing-install files that "Import" may copy (auth/config only, never history)

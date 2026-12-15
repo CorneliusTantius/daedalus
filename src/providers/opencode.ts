@@ -93,8 +93,18 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
     }
     yield { type: "session", id };
 
+    // Connectors: register each MCP server on the shared server (re-adding replaces it) and enable its tools for this prompt only; MCP tools don't prompt for permission.
+    const conns = opts.connectors ?? [];
+    for (const k of conns) {
+      const r = await c.mcp.add({ query, body: { name: k.id, config: k.type === "http"
+        ? { type: "remote", url: k.url, headers: k.headers, oauth: false }
+        : { type: "local", command: [k.command, ...k.args], environment: k.env } } });
+      if (r.error) throw new Error(`mcp ${k.id}: ${JSON.stringify(r.error)}`);
+    }
+    const tools = Object.fromEntries(conns.map((k) => [`${k.id.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`, true]));
+
     const sse = await c.event.subscribe({ query, signal: opts.signal });
-    c.session.prompt({ path: { id }, query, body: { model, agent: "daedalus", parts: [{ type: "text", text: withSystemPrompt(opts) }] }, signal: opts.signal })
+    c.session.prompt({ path: { id }, query, body: { model, agent: "daedalus", ...(conns.length && { tools }), parts: [{ type: "text", text: withSystemPrompt(opts) }] }, signal: opts.signal })
       .then((r) => { if (r.error) throw new Error(JSON.stringify(r.error)); })
       .catch((e) => { if (!opts.signal.aborted) pending.push(e); });
     const pending: unknown[] = [];
@@ -138,5 +148,6 @@ async function models() {
   );
 }
 
-export const opencode: AgentProvider = { id: "opencode", label: "OpenCode", systemPrompt: "prepend", run, models,
+export const opencode: AgentProvider = { id: "opencode", label: "OpenCode", systemPrompt: "prepend", connectors: true, run, models,
+  auth: { account: "OpenCode login", key: { label: "Provider API key", hint: "Stored for the provider of the model each agent picks (Anthropic, OpenAI, ...)." } },
   importSources: [{ label: "OpenCode login", from: ".local/share/opencode/auth.json", to: "data/opencode/auth.json" }] };

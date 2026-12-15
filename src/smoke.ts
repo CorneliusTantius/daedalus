@@ -8,7 +8,7 @@ import { handler } from "./server.js";
 import type { AgentProvider } from "./providers/types.js";
 
 const fake: AgentProvider = {
-  id: "fake", label: "Fake", systemPrompt: "replace",
+  id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal }) {
     yield { type: "text", text: "hi " + prompt };
     if (prompt === "slow") await new Promise<void>((r) => signal.addEventListener("abort", () => r()));

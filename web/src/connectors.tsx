@@ -1,0 +1,109 @@
+import { useState } from 'preact/hooks';
+import { connectors, providers, saveConnectors, type Connector } from './state';
+import { KV } from './kv';
+import { Field, ListPage, Sec, Switch } from './ui';
+
+// Form shape: args as one line, env/headers as rows; `key` identifies a row before a new connector has an id.
+type Row = { key: string; id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string; env: [string, string][]; url: string; headers: [string, string][] };
+const toRow = (c: Connector): Row => ({ key: c.id, id: c.id, name: c.name, enabled: c.enabled, type: c.type, command: c.command,
+  args: c.args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' '), env: Object.entries(c.env), url: c.url, headers: Object.entries(c.headers) });
+const words = (s: string) => (s.match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) ?? []).map((w) => (/^["']/.test(w) ? (w[0] === '"' ? JSON.parse(w) : w.slice(1, -1)) : w));
+const obj = (r: [string, string][]) => Object.fromEntries(r.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]));
+const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'connector';
+const toConnector = (r: Row, taken: Set<string>): Connector => {
+  let id = r.id;
+  if (!id) { const b = slug(r.name); id = b; for (let n = 2; taken.has(id); n++) id = `${b}-${n}`; }
+  taken.add(id);
+  return { id, name: r.name.trim(), enabled: r.enabled, type: r.type, command: r.command.trim(), args: words(r.args), env: obj(r.env), url: r.url.trim(), headers: obj(r.headers) };
+};
+
+export function ConnectorsPage() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [sel, setSel] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const onOpen = () => { const r = connectors.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); setErr(''); };
+  const cur = rows.find((r) => r.key === sel);
+  const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
+  const add = () => {
+    const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: 'New connector', enabled: true, type: 'stdio', command: '', args: '', env: [], url: '', headers: [] };
+    setRows([...rows, r]); setSel(r.key);
+  };
+  const del = () => {
+    if (!cur || !confirm(`Delete connector "${cur.name || cur.id}"?`)) return;
+    const left = rows.filter((r) => r.key !== sel); setRows(left); setSel(left[0]?.key ?? '');
+  };
+  const dirty = JSON.stringify(rows.map((r) => ({ ...r, key: '' }))) !== JSON.stringify(connectors.value.map((c) => ({ ...toRow(c), key: '' })));
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!dirty) return;
+    setBusy(true);
+    try {
+      const taken = new Set(rows.map((r) => r.id).filter(Boolean));
+      await saveConnectors(rows.map((r) => toConnector(r, taken)));
+      const fresh = connectors.value.map(toRow);
+      setRows(fresh);
+      // keep the same connector selected: new rows got their id as key
+      const i = rows.findIndex((r) => r.key === sel);
+      setSel(fresh[i]?.key ?? fresh[0]?.key ?? '');
+      setErr('');
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  };
+  const lacking = providers.value.filter((p) => !p.connectors).map((p) => p.label);
+
+  return (
+    <ListPage id="conn" title="Connectors" onOpen={onOpen} sel={sel} setSel={setSel}
+      entries={rows.map((r) => ({ key: r.key, title: r.name || r.id || 'Untitled', sub: r.type === 'http' ? r.url : r.command, on: r.enabled }))}
+      addLabel="Add connector" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
+      empty="No connectors yet. Add one to give your agents extra tools.">
+      {cur && <>
+        <div class="phead">
+          <h3 class="ptitle">{cur.name || 'Untitled'}</h3>
+          <span class="chip">{cur.type === 'http' ? 'Remote' : 'Local'}</span>
+          <span class="grow" />
+          <Switch checked={cur.enabled} onChange={(enabled) => set({ enabled })} label="Enabled" />
+        </div>
+        <p class="hint lead">An MCP server your agents can use. Enabled connectors apply to every chat message.{lacking.length > 0 && ` Not used by ${lacking.join(', ')} (no MCP support wired up yet).`}</p>
+
+        <Sec title="General">
+          <Field id="cname" label="Name">
+            <input id="cname" value={cur.name} autocomplete="off" onInput={(e) => set({ name: e.currentTarget.value })} />
+          </Field>
+          <Field id="ctype" label="Type">
+            <select id="ctype" value={cur.type} onChange={(e) => set({ type: e.currentTarget.value as Row['type'] })}>
+              <option value="stdio">Local command</option>
+              <option value="http">Remote URL</option>
+            </select>
+          </Field>
+        </Sec>
+
+        {cur.type === 'stdio' ? <>
+          <Sec title="Command" hint="The program that starts the server on this machine.">
+            <Field id="ccmd" label="Command">
+              <input id="ccmd" value={cur.command} placeholder="npx" autocomplete="off" onInput={(e) => set({ command: e.currentTarget.value })} />
+            </Field>
+            <Field id="cargs" label="Arguments" hint={'Separated by spaces; use "double quotes" around an argument that contains spaces.'}>
+              <input id="cargs" value={cur.args} placeholder="-y @modelcontextprotocol/server-filesystem /data" autocomplete="off" onInput={(e) => set({ args: e.currentTarget.value })} />
+            </Field>
+          </Sec>
+          <Sec title="Environment" hint="Variables passed to the command.">
+            <KV rows={cur.env} set={(env) => set({ env })} keyLabel="Variable name" keyPh="KEY" valPh="value" addLabel="Add variable" />
+          </Sec>
+        </> : <>
+          <Sec title="Connection" hint="Address of the remote MCP server.">
+            <Field id="curl" label="URL">
+              <input id="curl" value={cur.url} placeholder="https://example.com/mcp" autocomplete="off" onInput={(e) => set({ url: e.currentTarget.value })} />
+            </Field>
+          </Sec>
+          <Sec title="Headers" hint="Header auth only; browser sign-in (OAuth) is not supported.">
+            <KV rows={cur.headers} set={(headers) => set({ headers })} keyLabel="Header name" keyPh="Authorization" valPh="Bearer …" addLabel="Add header" />
+          </Sec>
+        </>}
+
+        <Sec title="Danger zone" hint="Removes this connector for every agent. Applies when you press Save." danger>
+          <button class="btn danger" type="button" onClick={del}>Delete connector</button>
+        </Sec>
+      </>}
+    </ListPage>
+  );
+}

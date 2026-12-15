@@ -26,7 +26,10 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   try {
     const client = await getClient();
     // approveAll: non-interactive, so every tool/permission request is auto-approved.
-    const cfg = { workingDirectory: opts.cwd, systemMessage: { mode: "replace" as const, content: opts.systemPrompt ?? "" }, availableTools: ["builtin:bash"], // shell only; Copilot has no ToolSearch
+    const cfg = { workingDirectory: opts.cwd, systemMessage: { mode: "replace" as const, content: opts.systemPrompt ?? "" }, availableTools: ["builtin:bash", ...(opts.connectors?.length ? ["mcp:*"] : [])], // shell only (+ connectors' MCP tools); Copilot has no ToolSearch
+       mcpServers: Object.fromEntries((opts.connectors ?? []).map((c) => [c.id, c.type === "http"
+         ? { type: "http" as const, url: c.url, headers: c.headers, tools: ["*"] }
+         : { type: "stdio" as const, command: c.command, args: c.args, env: c.env, tools: ["*"] }])),
        model: opts.model, ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, onPermissionRequest: approveAll };
     session = opts.session ? await client.resumeSession(opts.session, cfg) : await client.createSession(cfg);
     yield { type: "session", id: session.sessionId };
@@ -69,4 +72,5 @@ async function models() {
   }
 }
 
-export const copilot: AgentProvider = { id: "copilot", systemPrompt: "replace", label: "GitHub Copilot", run, models, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)
+export const copilot: AgentProvider = { id: "copilot", systemPrompt: "replace", connectors: true, label: "GitHub Copilot", run, models,
+  auth: { key: { label: "GitHub token", hint: "A token whose account has Copilot, e.g. the output of `gh auth token` or a fine-grained token with Copilot access." } }, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)

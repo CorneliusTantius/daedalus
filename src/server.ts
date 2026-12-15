@@ -2,7 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, setApiKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
+import { loadConfig, loadConnectors, saveConnectors, setApiKey, setProviderKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
+import { loadSkills, saveSkills } from "./skills.js";
+import { loadMemory, saveMemory } from "./memory.js";
 import { detectImport, runImport } from "./importer.js";
 import { providers as registry } from "./providers/registry.js";
 import { renameChat, deleteChat, hasProvider, createChat, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
@@ -61,14 +63,30 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const { apiKeys, providers: pcs } = loadConfig();
     return json(res, 200, registry.map((p) => ({
       id: p.id, label: p.label, hasKey: !!apiKeys[p.id], import: detectImport(p),
-      thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, login: p.login ? { loggedIn: p.login.loggedIn() } : null, env: pcs[p.id]?.env ?? {}, endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey }) => ({ name, baseUrl, hasKey: !!apiKey })),
+      thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, connectors: p.connectors, login: p.login ? { loggedIn: p.login.loggedIn() } : null, auth: p.auth, hasCatalog: !!p.catalog, subKeys: Object.keys(pcs[p.id]?.keys ?? {}).length, canProbe: !!p.testEndpoint, env: pcs[p.id]?.env ?? {},
+      endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey, api, headers, models }) => ({ name, baseUrl, hasKey: !!apiKey, api: api ?? "openai-completions", headers: headers ?? {}, models: models ?? [] })),
     })));
   }
-  const pm = /^\/api\/providers\/([^/]+)(\/models|\/import|\/config|\/login|\/login\/code|\/logout)?$/.exec(p);
+  const pm = /^\/api\/providers\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
   if (pm) {
     const prov = registry.find((x) => x.id === decodeURIComponent(pm[1]));
     if (!prov) throw new HttpError(404, "not found");
     if (pm[2] === "/models" && m === "GET") return json(res, 200, await models(prov));
+    if (pm[2] === "/catalog" && m === "GET") return json(res, 200, prov.catalog ? await prov.catalog().catch(() => []) : []);
+    if (pm[2] === "/test" && m === "POST") {
+      const b = await readBody(req);
+      if (!prov.testEndpoint) throw new HttpError(400, `${prov.label} has no custom endpoints`);
+      if (typeof b.baseUrl !== "string" || !/^https?:\/\/\S+$/.test(b.baseUrl.trim())) throw new HttpError(400, "base URL must start with http:// or https://");
+      return json(res, 200, await prov.testEndpoint({ name: String(b.name ?? ""), baseUrl: b.baseUrl.trim(), apiKey: String(b.apiKey ?? ""), api: b.api ? String(b.api) : undefined }));
+    }
+    if (pm[2]?.startsWith("/keys/") && m === "PUT") {
+      if (!prov.catalog) throw new HttpError(400, `${prov.label} takes a single API key`);
+      const { apiKey } = await readBody(req);
+      if (typeof apiKey !== "string") throw new HttpError(400, "apiKey required");
+      try { setProviderKey(prov.id, decodeURIComponent(pm[2].slice(6)), apiKey.trim()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      modelCache.delete(prov.id);
+      return json(res, 200, { ok: true });
+    }
     if (pm[2] === "/import" && m === "POST") { modelCache.delete(prov.id); return json(res, 200, { copied: runImport(prov), import: detectImport(prov) }); }
     if (pm[2]?.startsWith("/log")) {
       const login = prov.login;
@@ -98,12 +116,37 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       return json(res, 200, { hasKey: setApiKey(prov.id, apiKey.trim()) });
     }
   }
+  if (p === "/api/memory" && m === "GET") return json(res, 200, { text: loadMemory() });
+  if (p === "/api/memory" && m === "PUT") {
+    const b = await readBody(req);
+    try { return json(res, 200, { text: saveMemory(b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/skills" && m === "GET") return json(res, 200, loadSkills());
+  if (p === "/api/skills" && m === "PUT") {
+    const b = await readBody(req);
+    try { return json(res, 200, saveSkills(b.skills)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/connectors" && m === "GET") return json(res, 200, loadConnectors());
+  if (p === "/api/connectors" && m === "PUT") {
+    const b = await readBody(req);
+    try { return json(res, 200, saveConnectors(b.connectors)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/agents" && m === "POST") { // create only: lets an agent add a profile without touching the others
+    const b = await readBody(req), cur = loadSettings();
+    const prov = registry.find((x) => x.id === b.provider);
+    if (!prov) throw new HttpError(400, "unknown engine; GET /api/providers lists them");
+    if (b.thinking && !prov.thinkingLevels?.includes(b.thinking)) throw new HttpError(400, `${prov.label} has no thinking level "${b.thinking}"`);
+    if (cur.agents.some((x) => x.id === b.id)) throw new HttpError(409, `agent "${b.id}" already exists`);
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    try { saveSettings({ agents: [...cur.agents, { id: str(b.id), name: str(b.name), provider: b.provider, model: str(b.model), thinking: str(b.thinking), systemPrompt: str(b.systemPrompt), cwd: str(b.cwd), connectors: Array.isArray(b.connectors) ? b.connectors : null, skills: Array.isArray(b.skills) ? b.skills : null }] }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    return json(res, 201, { ok: true, id: b.id });
+  }
   if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());
   if (p === "/api/settings" && m === "PUT") {
     const b = await readBody(req);
     for (const a of Array.isArray(b.agents) ? b.agents : []) {
       const prov = registry.find((x) => x.id === a?.provider);
-      if (!prov) throw new HttpError(400, `agent "${a?.name}": unknown provider`);
+      if (!prov) throw new HttpError(400, `agent "${a?.name}": unknown engine`);
       if (a.thinking && !prov.thinkingLevels?.includes(a.thinking)) throw new HttpError(400, `agent "${a.name}": ${prov.label} has no thinking level "${a.thinking}"`);
     }
     try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
@@ -114,9 +157,9 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       const b = await readBody(req), s = loadSettings();
       const agent = s.agents.find((x) => x.id === (typeof b.agent === "string" ? b.agent : s.defaultAgent));
       if (!agent) throw new HttpError(400, "unknown agent");
-      if (!hasProvider(agent.provider)) throw new HttpError(400, `agent "${agent.name}" uses an unknown provider`);
+      if (!hasProvider(agent.provider)) throw new HttpError(400, `agent "${agent.name}" uses an unknown engine`);
       const { provider, model, thinking, systemPrompt } = agent;
-      return json(res, 200, { id: createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: typeof b.cwd === "string" ? b.cwd : s.cwd }) });
+      return json(res, 200, { id: createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: typeof b.cwd === "string" ? b.cwd : agent.cwd === "~" ? "" : agent.cwd || s.cwd }) });
     }
   }
   const mm = /^\/api\/chats\/([^/]+)(?:\/(messages|stop|stream))?$/.exec(p);
@@ -142,7 +185,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       const err = sendMessage(id, prompt);
       if (err === "notfound") throw new HttpError(404, "not found");
       if (err === "busy") throw new HttpError(409, "chat is already running");
-      if (err) throw new HttpError(400, "unknown provider");
+      if (err) throw new HttpError(400, "unknown engine");
       return json(res, 202, { ok: true });
     }
     if (sub === "stop" && m === "POST") { stopChat(id); return json(res, 200, { ok: true }); }

@@ -36,11 +36,17 @@ function promptFile(text: string) {
   return f;
 }
 
+// Connectors as Codex mcp_servers; "approve" pre-approves every tool of the server (headless, nobody can click).
+const mcpServers = (opts: RunOptions) => Object.fromEntries((opts.connectors ?? []).map((c) => [c.id, {
+  ...(c.type === "http" ? { url: c.url, http_headers: c.headers } : { command: c.command, args: c.args, env: c.env }),
+  default_tools_approval_mode: "approve",
+}]));
+
 async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   const key = getApiKey("codex");
   // CODEX_HOME keeps state out of ~/.codex; with no key, auth.json under it (from `CODEX_HOME=<dir> codex login`) is used.
   const env = { ...process.env, ...getProviderEnv("codex"), CODEX_HOME: dataDir("codex") } as Record<string, string>;
-  const codex = new Codex({ env, config: { ...lockdown, model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
+  const codex = new Codex({ env, config: { ...lockdown, mcp_servers: mcpServers(opts), model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
   const threadOpts = {
     workingDirectory: opts.cwd,
     model: opts.model,
@@ -73,5 +79,6 @@ const models = async () => [
   { id: "gpt-5", label: "GPT-5" },
 ];
 
-export const codex: AgentProvider = { id: "codex", systemPrompt: "replace", label: "Codex", run, models, thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
+export const codex: AgentProvider = { id: "codex", systemPrompt: "replace", connectors: true, label: "Codex", run, models,
+  auth: { account: "ChatGPT account", key: { label: "OpenAI API key", hint: "Starts with sk-. Billed per use, separately from a ChatGPT plan." } }, thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
   importSources: [{ label: "Codex login", from: ".codex/auth.json", to: "auth.json" }] };

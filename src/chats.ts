@@ -2,6 +2,9 @@ import { appendFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { enabledConnectors, loadConfig } from "./config.js";
+import { withSkills } from "./skills.js";
+import { withMemory } from "./memory.js";
 import { dataDir } from "./paths.js";
 import { getProvider } from "./providers/registry.js";
 import type { AgentEvent, AgentProvider } from "./providers/types.js";
@@ -57,7 +60,7 @@ export const listChats = () =>
   readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
     .flatMap((f) => { const c = load(f.slice(0, -6)); return c ? [c] : []; })
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run }));
+    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: c.meta.agent ?? { id: "", name: "" } }));
 
 export const getChat = (id: string) => {
   const c = load(id);
@@ -79,10 +82,11 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const p = resolve(c.meta.provider);
   if (!p) return "badprovider";
   const ac = (c.run = new AbortController());
+  const agent = loadConfig().agents.find((a) => a.id === c.meta.agent?.id); // live, so editing an agent's access applies to its existing chats
   push(c, { type: "user", text: prompt });
   void (async () => {
     try {
-      for await (const ev of p.run({ chatId: id, prompt, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: c.meta.systemPrompt, thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+      for await (const ev of p.run({ chatId: id, prompt, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(withSkills(c.meta.systemPrompt, agent?.skills)), connectors: enabledConnectors(agent?.connectors), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
         if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
         else push(c, ev);
       }

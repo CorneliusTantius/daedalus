@@ -6,8 +6,9 @@ export type ChatEvent =
   | { type: 'tool'; name: string; detail?: string }
   | { type: 'error'; message: string }
   | { type: 'done' };
-export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean }
-export interface Agent { id: string; name: string; provider: string; model: string; thinking: string; systemPrompt: string }
+export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
+// cwd: '' = global workspace, '~' = home, else one of the workspaces; connectors/skills: allowed ids, null = every enabled one
+export interface Agent { id: string; name: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 export interface Settings { cwd: string; workspaces: string[]; defaultAgent: string; agents: Agent[] }
 
 // UI state only; the backend owns everything authoritative.
@@ -17,13 +18,26 @@ export const events = signal<ChatEvent[]>([]);
 export const running = signal(false);
 export const conn = signal<'connecting' | 'open' | 'disconnected'>('connecting');
 export const settings = signal<Settings>({ cwd: '', workspaces: [], defaultAgent: 'daedalus', agents: [] });
-export interface Provider { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; systemPrompt: "replace" | "prepend"; env: Record<string, string>; endpoints?: { name: string; baseUrl: string; hasKey: boolean }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
+export interface Provider { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
 export const providers = signal<Provider[]>([]);
 export const chatMeta = signal<{ agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
-export const newAgent = signal(''); // agent id for new chats; '' = default
 export const settingsTab = signal('workspaces');
 export const drawer = signal(false);
 export const modalOpen = signal(false);
+export interface Connector { id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
+export const connectors = signal<Connector[]>([]);
+export interface Skill { id: string; description: string; body: string; enabled: boolean }
+export const skills = signal<Skill[]>([]);
+export const memory = signal('');
+// What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
+export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory';
+export const view = signal<View>('chat');
+export const guard = { dirty: false };
+export function go(v: View) {
+  if (guard.dirty && !confirm('Discard unsaved changes?')) return false;
+  guard.dirty = false; view.value = v;
+  return true;
+}
 export const notice = signal('');
 
 export class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
@@ -102,17 +116,17 @@ export async function deleteChat(id: string): Promise<string> {
   return '';
 }
 
-export async function newChat() {
+export async function newChat(agent?: string) {
   const s = settings.value;
-  const { id } = await api<{ id: string }>('/chats', 'POST', { agent: newAgent.value || s.defaultAgent || undefined, cwd: s.cwd || undefined });
+  const { id } = await api<{ id: string }>('/chats', 'POST', { agent: agent || s.defaultAgent || undefined });
   await refreshChats();
   await openChat(id);
 }
 
 export async function init() {
   try {
-    const [, s, p] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/providers')]);
-    settings.value = s; providers.value = p;
+    const [, s, p, c, k, mem] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/providers'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory')]);
+    settings.value = s; providers.value = p; connectors.value = c; skills.value = k; memory.value = mem.text;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
     if (!poll) poll = setInterval(() => refreshChats().catch(() => {}), 10000);
   } catch (e) {
@@ -158,12 +172,21 @@ export async function reloadProviders() {
   providers.value = await api<Provider[]>('/providers');
 }
 
+export async function saveSkills(list: Skill[]) {
+  skills.value = await api<Skill[]>('/skills', 'PUT', { skills: list });
+}
+
+export async function saveConnectors(list: Connector[]) {
+  connectors.value = await api<Connector[]>('/connectors', 'PUT', { connectors: list });
+}
+
 export async function saveSettings(s: Settings) {
   await api('/settings', 'PUT', s);
   settings.value = await api<Settings>('/settings');
 }
 
-export async function saveProviderConfig(id: string, env: Record<string, string>, endpoints?: { name: string; baseUrl: string; apiKey: string }[]) {
+export interface EndpointBody { name: string; baseUrl: string; apiKey: string; api: string; headers: Record<string, string>; models: string[] }
+export async function saveProviderConfig(id: string, env: Record<string, string>, endpoints?: EndpointBody[]) {
   await api(`/providers/${id}/config`, 'PUT', endpoints ? { env, endpoints } : { env });
 }
 
@@ -176,7 +199,7 @@ export const items = computed<Item[]>(() => {
       const l = out[out.length - 1];
       if (l?.kind === 'bot') l.text += e.text; else out.push({ kind: 'bot', text: e.text });
     } else if (e.type === 'user') out.push({ kind: 'user', text: e.text });
-    else if (e.type === 'tool') out.push({ kind: 'tool', text: '⚙ ' + e.name + (e.detail ? ': ' + e.detail : '') });
+    else if (e.type === 'tool') out.push({ kind: 'tool', text: e.name + (e.detail ? ': ' + e.detail : '') });
     else if (e.type === 'error') out.push({ kind: 'err', text: e.message });
   }
   return out;
@@ -188,4 +211,14 @@ export const cancelLogin = (id: string) => api(`/providers/${id}/login`, 'DELETE
 export async function logoutProvider(id: string) {
   await api(`/providers/${id}/logout`, 'POST', {});
   await reloadProviders();
+}
+
+export interface CatalogEntry { id: string; name: string; configured: boolean; source: string; hasKey: boolean }
+export const loadCatalog = (id: string) => api<CatalogEntry[]>(`/providers/${id}/catalog`);
+export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/providers/${id}/keys/${encodeURIComponent(sub)}`, 'PUT', { apiKey });
+export const probeEndpoint = (id: string, body: { name: string; baseUrl: string; apiKey: string; api: string }) =>
+  api<{ ok: boolean; message: string }>(`/providers/${id}/test`, 'POST', body);
+
+export async function saveMemory(text: string) {
+  memory.value = (await api<{ text: string }>('/memory', 'PUT', { text })).text;
 }

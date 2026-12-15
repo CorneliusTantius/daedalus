@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getApiKey, getProviderConfig, getProviderEnv, type Endpoint } from "../config.js";
 import { dataDir } from "../paths.js";
-import type { AgentEvent, AgentProvider, RunOptions } from "./types.js";
+import type { AgentEvent, AgentProvider, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
 
 const agentDir = dataDir("pi");
 
@@ -14,8 +14,10 @@ type Disc = { base: string; ids: string[]; error?: string };
 const cache = new Map<string, { at: number; key: string; d: Disc }>();
 
 // GET <baseUrl>/models, falling back to <baseUrl>/v1/models on 404. Never throws.
-async function discover(e: Endpoint): Promise<Disc> {
+const openai = (api?: string) => !api || api.startsWith("openai");
+async function discover(e: Pick<Endpoint, "baseUrl" | "apiKey" | "api">): Promise<Disc> {
   const root = e.baseUrl.replace(/\/+$/, "");
+  if (!openai(e.api)) return { base: root, ids: [], error: "model discovery only works for OpenAI-compatible APIs; list the model ids by hand" };
   const bases = /\/v1$/.test(root) ? [root] : [root, `${root}/v1`];
   let error = "";
   for (const base of bases) {
@@ -34,8 +36,9 @@ async function discover(e: Endpoint): Promise<Disc> {
 async function setup() {
   applyEnv();
   const endpoints = getProviderConfig("pi").endpoints ?? [];
-  const found = await Promise.all(endpoints.map(async (e) => {
-    const key = `${e.baseUrl}\n${e.apiKey}`, c = cache.get(e.name);
+  const found = await Promise.all(endpoints.map(async (e): Promise<Disc> => {
+    if (e.models?.length) return { base: e.baseUrl.replace(/\/+$/, ""), ids: e.models }; // fixed list: nothing to discover
+    const key = `${e.baseUrl}\n${e.apiKey}\n${e.api}`, c = cache.get(e.name);
     if (c && c.key === key && Date.now() - c.at < 60_000) return c.d;
     const d = await discover(e);
     cache.set(e.name, { at: Date.now(), key, d });
@@ -45,13 +48,14 @@ async function setup() {
   const errors = new Map<string, string>();
   endpoints.forEach((e, i) => {
     const d = found[i];
-    if (d.error) errors.set(e.name, d.error);
-    providers[e.name] = { name: e.name, baseUrl: d.base, api: "openai-completions", apiKey: e.apiKey, authHeader: true,
+    if (d.error && !e.models?.length && openai(e.api)) errors.set(e.name, d.error);
+    providers[e.name] = { name: e.name, baseUrl: d.base, api: e.api || "openai-completions", apiKey: e.apiKey, authHeader: openai(e.api), ...(e.headers && Object.keys(e.headers).length && { headers: e.headers }),
       models: d.ids.map((id) => ({ id, name: id, reasoning: false, input: ["text"] })) };
   });
   const modelsPath = join(agentDir, "models.json");
   writeFileSync(modelsPath, JSON.stringify({ providers }, null, 2), { mode: 0o600 });
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath });
+  for (const [id, k] of Object.entries(getProviderConfig("pi").keys ?? {})) await modelRuntime.setRuntimeApiKey(id, k);
   return { modelRuntime, errors };
 }
 
@@ -82,8 +86,24 @@ export const pi: AgentProvider = {
   id: "pi",
   label: "Pi",
   systemPrompt: "replace",
+  connectors: false, // pi has createMcpExtension, but wiring it (tools allowlist, exposure) is untested; see report
   thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"], // pi clamps per model
+  auth: { account: "Pi login" }, // keys are per provider: see catalog()
   importSources: [{ label: "Pi login", from: ".pi/agent/auth.json", to: "auth.json" }],
+  async catalog(): Promise<CatalogEntry[]> {
+    const { modelRuntime } = await setup();
+    const custom = new Set((getProviderConfig("pi").endpoints ?? []).map((e) => e.name)), keys = getProviderConfig("pi").keys ?? {};
+    return modelRuntime.getProviders().filter((p) => !custom.has(p.id)).map((p) => {
+      const st = modelRuntime.getProviderAuthStatus(p.id);
+      return { id: p.id, name: p.name, configured: st.configured, source: keys[p.id] ? "key" : st.source ?? "", hasKey: !!keys[p.id] };
+    }).sort((a, b) => Number(b.configured) - Number(a.configured) || a.name.localeCompare(b.name));
+  },
+  async testEndpoint(e: EndpointProbe) {
+    const apiKey = e.apiKey || (getProviderConfig("pi").endpoints ?? []).find((x) => x.name === e.name)?.apiKey || "";
+    if (!openai(e.api)) return { ok: true, message: "Saved as is. Only OpenAI-compatible endpoints can be probed." };
+    const d = await discover({ baseUrl: e.baseUrl, apiKey, api: e.api });
+    return d.error ? { ok: false, message: d.error } : { ok: true, message: `Reachable: ${d.ids.length} model${d.ids.length === 1 ? "" : "s"} found.` };
+  },
   async models() {
     try {
       const { modelRuntime } = await setup();
