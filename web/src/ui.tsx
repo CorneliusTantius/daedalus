@@ -46,8 +46,8 @@ export function ListPage(p: {
             <button class="btn ladd" type="button" onClick={p.onAdd}><Icon n="plus" />{p.addLabel}</button>
             <ul aria-label={p.title}>
               {p.entries.map((x) => (
-                <li><button type="button" id={`${p.id}-${x.key}`} class={x.key === p.sel ? 'tab litem on' : 'tab litem'} aria-current={x.key === p.sel} onClick={() => p.setSel(x.key)}>
-                  <span class="lt">{x.on !== undefined && <i class={x.on ? 'pip on' : 'pip'} title={x.on ? 'Enabled' : 'Disabled'} />}{x.title}{x.badge && <span class="chip ok">{x.badge}</span>}</span>
+                <li><button type="button" id={`${p.id}-${x.key}`} class={(x.key === p.sel ? 'tab litem on' : 'tab litem') + (x.on === false ? ' off' : '')} aria-current={x.key === p.sel} onClick={() => p.setSel(x.key)}>
+                  <span class="lt">{x.title}{x.badge && <span class="chip ok">{x.badge}</span>}</span>
                   {x.sub && <span class="hint">{x.sub}</span>}
                 </button></li>
               ))}
