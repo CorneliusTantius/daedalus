@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DATA } from "./paths.js";
+import { DATA } from "../core/paths.js";
 
 // Each card that names repos works in its own git worktrees under ~/.daedalus/data/worktrees/<card>/, so parallel cards never share files.
 // A repo is a folder name inside the workspace; "." means the workspace itself is the repo.

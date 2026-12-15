@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Icon } from './icons';
-import { Field, ListPage, Sec, Switch } from './ui';
-import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from './state';
+import { Icon } from '../icons';
+import { Field, ListPage, Sec, Switch } from '../ui';
+import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
 
 const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);

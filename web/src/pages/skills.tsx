@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
-import { skills, saveSkills, type Skill } from './state';
-import { Field, ListPage, Sec, Switch } from './ui';
+import { skills, saveSkills, type Skill } from '../state';
+import { Field, ListPage, Sec, Switch } from '../ui';
 
 type Row = Skill & { key: string; isNew: boolean };
 const toRow = (s: Skill): Row => ({ ...s, key: s.id, isNew: false });

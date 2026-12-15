@@ -1,6 +1,6 @@
 import { Codex, type ThreadItem } from "@openai/codex-sdk";
-import { getApiKey, getEngineEnv } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentEvent, Engine, RunOptions } from "./types.js";

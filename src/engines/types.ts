@@ -11,7 +11,7 @@ export type AgentEvent =
   | { type: "error"; message: string }
   | { type: "done" };
 
-import type { Connector } from "../config.js";
+import type { Connector } from "../core/config.js";
 
 export interface RunOptions {
   chatId: string;      // stable per conversation; providers keep their own session state keyed by it

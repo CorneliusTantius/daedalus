@@ -2,8 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getEngineEnv } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getEngineEnv } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import type { LoginHandler } from "./types.js";
 
 // Drives the Claude Code binary bundled with the Agent SDK: `claude auth login` prints an authorize URL, then reads the

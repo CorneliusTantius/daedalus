@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Sec } from './ui';
-import { go, guard, memory, saveMemory } from './state';
+import { Sec } from '../ui';
+import { go, guard, memory, saveMemory } from '../state';
 
 // ~/.daedalus/data/memory.md: notes every agent sees; agents can append to it themselves.
 export function MemoryPage() {

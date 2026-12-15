@@ -1,6 +1,6 @@
 import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-sdk";
-import { getApiKey, getEngineEnv } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import type { AgentEvent, Engine, LoginHandler, RunOptions } from "./types.js";
 
 // One lazily-started client shared by all chats. A token change needs a restart (shortcut).

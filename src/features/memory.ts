@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DATA, dataDir } from "./paths.js";
+import { DATA, dataDir } from "../core/paths.js";
 
 // ~/.daedalus/data/memory.md: long-term notes shared by every agent. The user edits it in the Memory screen; agents read and append to it with their shell.
 export const memoryFile = () => (dataDir("."), join(DATA, "memory.md"));

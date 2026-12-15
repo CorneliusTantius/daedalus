@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
-import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type Connector } from './state';
-import { KV } from './kv';
-import { Field, ListPage, Sec, Switch } from './ui';
+import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type Connector } from '../state';
+import { KV } from '../kv';
+import { Field, ListPage, Sec, Switch } from '../ui';
 
 // Form shape: args as one line, env/headers as rows; `key` identifies a row before a new connector has an id.
 type Row = { key: string; id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string; env: [string, string][]; url: string; headers: [string, string][] };

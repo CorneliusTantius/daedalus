@@ -1,8 +1,8 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { engineDir } from "./paths.js";
-import type { Engine } from "./engines/types.js";
+import { engineDir } from "../core/paths.js";
+import type { Engine } from "./types.js";
 
 // Copies login files from the user's normal install into ~/.daedalus/engines/<id>/ (paths are declared by each provider).
 const abs = (p: Engine, s: { from: string; to: string }) => ({ from: join(homedir(), s.from), to: join(engineDir(p.id), s.to) });

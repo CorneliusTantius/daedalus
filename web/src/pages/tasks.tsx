@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LANES, addTask, boardSettings, chats, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from './state';
-import { Icon } from './icons';
+import { LANES, addTask, boardSettings, chats, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
+import { Icon } from '../icons';
 
 const CONCLUDE = 'Conclude this card? Its worktrees are removed (kept if they have uncommitted changes) and merged task branches are deleted.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');

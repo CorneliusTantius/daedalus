@@ -3,12 +3,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { enabledConnectors, loadConfig } from "./config.js";
-import { withSkills } from "./skills.js";
-import { withMemory } from "./memory.js";
-import { withOAuth } from "./oauth.js";
+import { withSkills } from "../features/skills.js";
+import { withMemory } from "../features/memory.js";
+import { withOAuth } from "../features/oauth.js";
 import { dataDir } from "./paths.js";
-import { getEngine } from "./engines/registry.js";
-import type { AgentEvent, Engine } from "./engines/types.js";
+import { getEngine } from "../engines/registry.js";
+import type { AgentEvent, Engine } from "../engines/types.js";
 
 export type Meta = { type: "meta"; id: string; provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string };

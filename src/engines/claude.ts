@@ -1,6 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { getApiKey, getEngineEnv } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import { claudeLogin } from "./claude-login.js";
 import type { AgentEvent, Engine, RunOptions, ThinkingLevel } from "./types.js";
 

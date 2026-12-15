@@ -2,16 +2,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./config.js";
-import { loadSkills, saveSkills } from "./skills.js";
-import { loadMemory, saveMemory } from "./memory.js";
-import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./oauth.js";
-import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask } from "./tasks.js";
-import { listRepos } from "./worktrees.js";
-import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./routines.js";
-import { detectImport, runImport } from "./importer.js";
+import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./core/config.js";
+import { loadSkills, saveSkills } from "./features/skills.js";
+import { loadMemory, saveMemory } from "./features/memory.js";
+import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
+import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask } from "./features/tasks.js";
+import { listRepos } from "./features/worktrees.js";
+import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
+import { detectImport, runImport } from "./engines/importer.js";
 import { engines as registry } from "./engines/registry.js";
-import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
+import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));

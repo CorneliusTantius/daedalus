@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "./config.js";
-import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "./chats.js";
-import { DATA } from "./paths.js";
+import { loadConfig } from "../core/config.js";
+import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
+import { DATA } from "../core/paths.js";
 import { branchOf, cleanup, listRepos, prepare } from "./worktrees.js";
 
 // The task board: ~/.daedalus/data/tasks.json. A lane's order is the task list's order; moving a task puts it last in its new lane.

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig, saveDisabledSkills } from "./config.js";
-import { dataDir } from "./paths.js";
+import { loadConfig, saveDisabledSkills } from "../core/config.js";
+import { dataDir } from "../core/paths.js";
 
 // A skill is ~/.daedalus/data/skills/<id>/SKILL.md (frontmatter: name, description; then instructions). Extra files in the folder are the skill's own.
 // Engine-independent on purpose: the agent only sees an index in its system prompt and reads SKILL.md with its shell when a task matches.

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
-import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from './state';
-import { Field, ListPage, Sec, Switch } from './ui';
+import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from '../state';
+import { Field, ListPage, Sec, Switch } from '../ui';
 
 // Server-owned run history is not editable; compare and save only the fields the form controls.
 type Row = Routine & { key: string; isNew: boolean };

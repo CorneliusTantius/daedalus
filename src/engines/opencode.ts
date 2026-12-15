@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { createOpencodeClient, type OpencodeClient } from "@opencode-ai/sdk";
-import { getApiKey, getEngineEnv } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getApiKey, getEngineEnv } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import { withSystemPrompt } from "./common.js";
 import type { AgentEvent, Engine, RunOptions } from "./types.js";
 

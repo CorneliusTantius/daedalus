@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Icon } from './icons';
-import { KV } from './kv';
-import { Sec } from './ui';
+import { Icon } from '../icons';
+import { KV } from '../kv';
+import { Sec } from '../ui';
 import {
   settings, setApiKey, reloadEngines, importLogin, startLogin, submitLoginCode, cancelLogin, logoutEngine, loadCatalog, setSubKey, probeEndpoint,
   type CatalogEntry, type EndpointBody, type Engine,
-} from './state';
+} from '../state';
 
 export type EpDraft = { name: string; baseUrl: string; apiKey: string; hasKey: boolean; api: string; headers: [string, string][]; models: string };
 export type Draft = { env: [string, string][]; endpoints: EpDraft[] };

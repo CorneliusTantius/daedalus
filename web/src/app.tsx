@@ -1,12 +1,12 @@
 import { md } from './md';
 import { Icon } from './icons';
-import { ConnectorsPage } from './connectors';
-import { SkillsPage } from './skills';
-import { AgentsPage } from './agents';
-import { MemoryPage } from './memory';
-import { RoutinesPage } from './routines';
-import { TasksPage } from './tasks';
-import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './engines';
+import { ConnectorsPage } from './pages/connectors';
+import { SkillsPage } from './pages/skills';
+import { AgentsPage } from './pages/agents';
+import { MemoryPage } from './pages/memory';
+import { RoutinesPage } from './pages/routines';
+import { TasksPage } from './pages/tasks';
+import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, modalOpen, notice, items, drawer, settingsTab,
@@ -55,7 +55,6 @@ function Sidebar() {
   return (
     <aside class={drawer.value ? 'side open' : 'side'} aria-label="Chats">
       <nav class="feat" aria-label="Features">
-        <div class="fhead">Features</div>
         <button class={view.value === 'agents' ? 'item on' : 'item'} type="button" onClick={() => { if (go('agents')) drawer.value = false; }}>
           <span class="t"><Icon n="bot" />Agents</span><span class="count">{agents.length}</span>
         </button>

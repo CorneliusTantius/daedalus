@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DATA } from "./paths.js";
-import { setEngineResolver } from "./chats.js";
+import { DATA } from "./core/paths.js";
+import { setEngineResolver } from "./core/chats.js";
 import { handler } from "./server.js";
-import { isDue, type Routine } from "./routines.js";
-import { cleanup, listRepos, prepare } from "./worktrees.js";
+import { isDue, type Routine } from "./features/routines.js";
+import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import type { Engine } from "./engines/types.js";
 
 const fake: Engine = {

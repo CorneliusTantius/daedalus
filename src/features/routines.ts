@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "./config.js";
-import { DATA } from "./paths.js";
-import { getChat, newAgentChat, renameChat, sendMessage } from "./chats.js";
+import { loadConfig } from "../core/config.js";
+import { DATA } from "../core/paths.js";
+import { getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
 
 // A routine = an agent + an instruction + a schedule. Each run opens a fresh chat with that agent and sends the instruction.
 // Stored in ~/.daedalus/data/routines.json. Times are the server's local time.

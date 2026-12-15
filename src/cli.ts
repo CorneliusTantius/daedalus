@@ -5,8 +5,8 @@ import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { emitKeypressEvents } from "node:readline";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.js";
-import { DAEDALUS_HOME } from "./paths.js";
+import { loadConfig } from "./core/config.js";
+import { DAEDALUS_HOME } from "./core/paths.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pidFile = join(DAEDALUS_HOME, "daedalus.pid");

@@ -1,8 +1,8 @@
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getApiKey, getEngineConfig, getEngineEnv, type Endpoint } from "../config.js";
-import { engineDir } from "../paths.js";
+import { getApiKey, getEngineConfig, getEngineEnv, type Endpoint } from "../core/config.js";
+import { engineDir } from "../core/paths.js";
 import type { AgentEvent, Engine, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
 
 const agentDir = engineDir("pi");
