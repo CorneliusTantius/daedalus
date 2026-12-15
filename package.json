@@ -1,0 +1,32 @@
+{
+  "name": "daedalus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --config web/vite.config.ts",
+    "dev": "vite build --config web/vite.config.ts --watch & tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.347",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@github/copilot-sdk": "^1.0.34",
+    "@google/gemini-cli": "^0.73.0",
+    "@openai/codex-sdk": "^0.177.4",
+    "@opencode-ai/sdk": "^1.19.6",
+    "@preact/signals": "^2.12.0",
+    "@sourcegraph/amp-sdk": "^0.1.0-20260729105907-g72d5ca3",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.2",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

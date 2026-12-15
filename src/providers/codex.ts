@@ -1,0 +1,77 @@
+import { Codex, type ThreadItem } from "@openai/codex-sdk";
+import { getApiKey, getProviderEnv } from "../config.js";
+import { dataDir } from "../paths.js";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AgentEvent, AgentProvider, RunOptions } from "./types.js";
+
+function tool(item: ThreadItem): AgentEvent | undefined {
+  switch (item.type) {
+    case "command_execution": return { type: "tool", name: "command", detail: item.command };
+    case "file_change": return { type: "tool", name: "file_change", detail: item.changes.map((c) => `${c.kind} ${c.path}`).join(", ") };
+    case "mcp_tool_call": return { type: "tool", name: `${item.server}.${item.tool}`, detail: JSON.stringify(item.arguments) };
+    case "web_search": return { type: "tool", name: "web_search", detail: item.query };
+  }
+}
+
+// Codex-side features that add non-shell tools or extra built-in prompt text (checked with `codex debug prompt-input`).
+const OFF = ["multi_agent", "multi_agent_v2", "apps", "plugins", "image_generation", "view_image", "goals", "memories", "tool_suggest", "hooks", "browser_use", "computer_use", "in_app_browser", "sleep_tool"];
+export const lockdown = {
+  features: Object.fromEntries(OFF.map((f) => [f, false])),
+  agents: { enabled: false },
+  web_search: "disabled",
+  mcp_servers: {},
+  project_doc_max_bytes: 0, // no AGENTS.md injection
+  include_environment_context: false,
+  include_permissions_instructions: false,
+  include_apps_instructions: false,
+  skills: { include_instructions: false },
+};
+
+// model_instructions_file replaces Codex's built-in prompt. It must be non-empty, so "" becomes a lone ".".
+function promptFile(text: string) {
+  const f = join(dataDir("codex"), "system-prompt.md");
+  mkdirSync(dataDir("codex"), { recursive: true });
+  writeFileSync(f, text.trim() || ".");
+  return f;
+}
+
+async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
+  const key = getApiKey("codex");
+  // CODEX_HOME keeps state out of ~/.codex; with no key, auth.json under it (from `CODEX_HOME=<dir> codex login`) is used.
+  const env = { ...process.env, ...getProviderEnv("codex"), CODEX_HOME: dataDir("codex") } as Record<string, string>;
+  const codex = new Codex({ env, config: { ...lockdown, model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
+  const threadOpts = {
+    workingDirectory: opts.cwd,
+    model: opts.model,
+    ...(opts.thinking && opts.thinking !== "off" ? { modelReasoningEffort: opts.thinking } : {}),
+    webSearchMode: "disabled" as const,
+    sandboxMode: "workspace-write" as const,
+    approvalPolicy: "never" as const,
+    skipGitRepoCheck: true,
+  };
+  const thread = opts.session ? codex.resumeThread(opts.session, threadOpts) : codex.startThread(threadOpts);
+  try {
+    const { events } = await thread.runStreamed(opts.prompt, { signal: opts.signal });
+    for await (const ev of events) {
+      if (ev.type === "thread.started") yield { type: "session", id: ev.thread_id };
+      else if (ev.type === "item.completed" && ev.item.type === "agent_message") yield { type: "text", text: ev.item.text };
+      else if (ev.type === "item.started") { const t = tool(ev.item); if (t) yield t; }
+      else if (ev.type === "item.completed" && ev.item.type === "error") yield { type: "error", message: ev.item.message };
+      else if (ev.type === "turn.completed") yield { type: "done" };
+      else if (ev.type === "turn.failed") yield { type: "error", message: ev.error.message };
+      else if (ev.type === "error") yield { type: "error", message: ev.message };
+    }
+  } catch (e) {
+    if (!opts.signal.aborted) yield { type: "error", message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// shortcut: static list, the SDK has no model listing; refresh when Codex models change.
+const models = async () => [
+  { id: "gpt-5-codex", label: "GPT-5 Codex" },
+  { id: "gpt-5", label: "GPT-5" },
+];
+
+export const codex: AgentProvider = { id: "codex", systemPrompt: "replace", label: "Codex", run, models, thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
+  importSources: [{ label: "Codex login", from: ".codex/auth.json", to: "auth.json" }] };

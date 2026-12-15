@@ -1,0 +1,72 @@
+import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-sdk";
+import { getApiKey, getProviderEnv } from "../config.js";
+import { dataDir } from "../paths.js";
+import type { AgentEvent, AgentProvider, RunOptions } from "./types.js";
+
+// One lazily-started client shared by all chats. A token change needs a restart (shortcut).
+let clientP: Promise<CopilotClient> | undefined;
+const getClient = () =>
+  (clientP ??= (async () => {
+    const token = getApiKey("copilot");
+    const c = new CopilotClient({
+      baseDirectory: dataDir("copilot"), // COPILOT_HOME: keeps everything out of ~/.copilot
+      env: { ...getProviderEnv("copilot"), PATH: process.env.PATH, HOME: process.env.HOME } as Record<string, string>, // don't inherit COPILOT_*/GH_* env vars
+      ...(token ? { gitHubToken: token } : { useLoggedInUser: true }),
+    });
+    await c.start();
+    return c;
+  })().catch((e) => { clientP = undefined; throw e; }));
+
+async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
+  const queue: AgentEvent[] = [];
+  let wake: (() => void) | undefined;
+  const push = (e: AgentEvent) => { queue.push(e); wake?.(); };
+  let session: CopilotSession | undefined;
+  const abort = () => { void session?.abort().catch(() => {}); push({ type: "done" }); };
+  try {
+    const client = await getClient();
+    // approveAll: non-interactive, so every tool/permission request is auto-approved.
+    const cfg = { workingDirectory: opts.cwd, systemMessage: { mode: "replace" as const, content: opts.systemPrompt ?? "" }, availableTools: ["builtin:bash"], // shell only; Copilot has no ToolSearch
+       model: opts.model, ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, onPermissionRequest: approveAll };
+    session = opts.session ? await client.resumeSession(opts.session, cfg) : await client.createSession(cfg);
+    yield { type: "session", id: session.sessionId };
+    const streamed = new Set<string>(); // messageIds already emitted via deltas
+    session.on((ev) => {
+      if (ev.type === "assistant.message_delta") {
+        streamed.add(ev.data.messageId);
+        push({ type: "text", text: ev.data.deltaContent });
+      } else if (ev.type === "assistant.message") {
+        if (!streamed.has(ev.data.messageId) && ev.data.content) push({ type: "text", text: ev.data.content });
+      } else if (ev.type === "tool.execution_start") {
+        const a = (ev.data.arguments ?? {}) as Record<string, unknown>;
+        const d = a.command ?? a.path ?? a.file_path ?? a.pattern ?? a.url ?? a.description ?? a.intent;
+        push({ type: "tool", name: ev.data.toolName, detail: typeof d === "string" ? d : undefined });
+      } else if (ev.type === "session.error") push({ type: "error", message: ev.data.message });
+      else if (ev.type === "session.idle") push({ type: "done" });
+    });
+    opts.signal.addEventListener("abort", abort, { once: true });
+    if (opts.signal.aborted) abort();
+    await session.send(opts.prompt);
+    for (;;) {
+      const e = queue.shift();
+      if (!e) { await new Promise<void>((r) => (wake = r)); continue; }
+      yield e;
+      if (e.type === "done" || e.type === "error") return;
+    }
+  } catch (e) {
+    if (!opts.signal.aborted) yield { type: "error", message: e instanceof Error ? e.message : String(e) };
+  } finally {
+    opts.signal.removeEventListener("abort", abort);
+    await session?.disconnect().catch(() => {});
+  }
+}
+
+async function models() {
+  try {
+    return (await (await getClient()).listModels()).map((m) => ({ id: m.id, label: m.name }));
+  } catch {
+    return []; // not authenticated / runtime unavailable
+  }
+}
+
+export const copilot: AgentProvider = { id: "copilot", systemPrompt: "replace", label: "GitHub Copilot", run, models, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)

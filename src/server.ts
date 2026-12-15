@@ -1,0 +1,175 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadConfig, setApiKey, loadSettings, saveSettings, setProviderConfig } from "./config.js";
+import { detectImport, runImport } from "./importer.js";
+import { providers as registry } from "./providers/registry.js";
+import { renameChat, deleteChat, hasProvider, createChat, getChat, listChats, sendMessage, stopChat, subscribe, validId } from "./chats.js";
+
+const MAX_BODY = 1_000_000;
+const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
+const mime: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".json": "application/json", ".map": "application/json", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
+};
+
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+const readBody = async (req: IncomingMessage) => {
+  let s = "", n = 0;
+  for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, "body too large"); s += c; }
+  try { return JSON.parse(s || "{}"); } catch { throw new HttpError(400, "invalid json"); }
+};
+const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
+  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
+
+const serveStatic = async (path: string, res: ServerResponse) => {
+  const rel = normalize(decodeURIComponent(path)).replace(/^([/\\]|\.\.[/\\])+/, "");
+  let file = join(webDist, rel);
+  if (file !== webDist.slice(0, -1) && !file.startsWith(webDist)) file = join(webDist, "index.html");
+  const tryRead = (f: string) => readFile(f).catch(() => undefined);
+  let data = rel && file.startsWith(webDist) ? await tryRead(file) : undefined;
+  if (!data) { file = join(webDist, "index.html"); data = await tryRead(file); }
+  if (!data) return res.writeHead(503, { "content-type": "text/plain" }).end("frontend not built: run npm run build");
+  res.writeHead(200, { "content-type": mime[extname(file)] ?? "application/octet-stream" }).end(data);
+};
+
+const stream = (req: IncomingMessage, res: ServerResponse, id: string, after: number) => {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+  res.write(": open\n\n"); // flush headers now so EventSource fires onopen even when there is nothing to replay
+  const off = subscribe(id, after, (i, ev) => res.write(`id: ${i}\ndata: ${JSON.stringify(ev)}\n\n`));
+  const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
+  req.on("close", () => { clearInterval(ping); off?.(); });
+};
+
+const modelCache = new Map<string, { at: number; v: { models: { id: string; label: string }[]; error?: string } }>();
+const models = async (prov: (typeof registry)[number]) => {
+  const hit = modelCache.get(prov.id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  let v: { models: { id: string; label: string }[]; error?: string };
+  try { v = { models: (await prov.models?.()) ?? [] }; }
+  catch (e) { v = { models: [], error: e instanceof Error ? e.message : String(e) }; }
+  modelCache.set(prov.id, { at: Date.now(), v });
+  return v;
+};
+
+const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
+  const m = req.method, p = url.pathname;
+
+  if (m === "GET" && p === "/api/providers") {
+    const { apiKeys, providers: pcs } = loadConfig();
+    return json(res, 200, registry.map((p) => ({
+      id: p.id, label: p.label, hasKey: !!apiKeys[p.id], import: detectImport(p),
+      thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, login: p.login ? { loggedIn: p.login.loggedIn() } : null, env: pcs[p.id]?.env ?? {}, endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey }) => ({ name, baseUrl, hasKey: !!apiKey })),
+    })));
+  }
+  const pm = /^\/api\/providers\/([^/]+)(\/models|\/import|\/config|\/login|\/login\/code|\/logout)?$/.exec(p);
+  if (pm) {
+    const prov = registry.find((x) => x.id === decodeURIComponent(pm[1]));
+    if (!prov) throw new HttpError(404, "not found");
+    if (pm[2] === "/models" && m === "GET") return json(res, 200, await models(prov));
+    if (pm[2] === "/import" && m === "POST") { modelCache.delete(prov.id); return json(res, 200, { copied: runImport(prov), import: detectImport(prov) }); }
+    if (pm[2]?.startsWith("/log")) {
+      const login = prov.login;
+      if (!login) throw new HttpError(400, `${prov.label} has no login flow`);
+      try {
+        if (pm[2] === "/login" && m === "POST") return json(res, 200, await login.start());
+        if (pm[2] === "/login" && m === "DELETE") { login.cancel(); return json(res, 200, { ok: true }); }
+        if (pm[2] === "/login/code" && m === "POST") {
+          const { code } = await readBody(req);
+          if (typeof code !== "string" || !code.trim()) throw new HttpError(400, "code required");
+          await login.submit(code); modelCache.delete(prov.id);
+          return json(res, 200, { ok: true });
+        }
+        if (pm[2] === "/logout" && m === "POST") { login.logout(); modelCache.delete(prov.id); return json(res, 200, { ok: true }); }
+      } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
+    }
+    if (pm[2] === "/config" && m === "PUT") {
+      const b = await readBody(req);
+      try { setProviderConfig(prov.id, { env: b.env, endpoints: b.endpoints }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      modelCache.delete(prov.id);
+      return json(res, 200, { ok: true });
+    }
+    if (!pm[2] && m === "PUT") {
+      const { apiKey } = await readBody(req);
+      if (typeof apiKey !== "string") throw new HttpError(400, "apiKey required");
+      modelCache.delete(prov.id);
+      return json(res, 200, { hasKey: setApiKey(prov.id, apiKey.trim()) });
+    }
+  }
+  if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());
+  if (p === "/api/settings" && m === "PUT") {
+    const b = await readBody(req);
+    for (const a of Array.isArray(b.agents) ? b.agents : []) {
+      const prov = registry.find((x) => x.id === a?.provider);
+      if (!prov) throw new HttpError(400, `agent "${a?.name}": unknown provider`);
+      if (a.thinking && !prov.thinkingLevels?.includes(a.thinking)) throw new HttpError(400, `agent "${a.name}": ${prov.label} has no thinking level "${a.thinking}"`);
+    }
+    try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (p === "/api/chats") {
+    if (m === "GET") return json(res, 200, listChats());
+    if (m === "POST") {
+      const b = await readBody(req), s = loadSettings();
+      const agent = s.agents.find((x) => x.id === (typeof b.agent === "string" ? b.agent : s.defaultAgent));
+      if (!agent) throw new HttpError(400, "unknown agent");
+      if (!hasProvider(agent.provider)) throw new HttpError(400, `agent "${agent.name}" uses an unknown provider`);
+      const { provider, model, thinking, systemPrompt } = agent;
+      return json(res, 200, { id: createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: typeof b.cwd === "string" ? b.cwd : s.cwd }) });
+    }
+  }
+  const mm = /^\/api\/chats\/([^/]+)(?:\/(messages|stop|stream))?$/.exec(p);
+  if (mm) {
+    const [, id, sub] = mm;
+    if (!validId(id)) throw new HttpError(404, "not found");
+    if (!sub && m === "PATCH") {
+      const { title } = await readBody(req);
+      if (typeof title !== "string" || !title.trim()) throw new HttpError(400, "empty title");
+      if (!renameChat(id, title.trim().slice(0, 200))) throw new HttpError(404, "not found");
+      return json(res, 200, { ok: true });
+    }
+    if (!sub && m === "DELETE") {
+      const err = deleteChat(id);
+      if (err === "notfound") throw new HttpError(404, "not found");
+      if (err === "busy") throw new HttpError(409, "chat is running");
+      return res.writeHead(204).end();
+    }
+    if (!sub && m === "GET") { const c = getChat(id); return c ? json(res, 200, c) : json(res, 404, { error: "not found" }); }
+    if (sub === "messages" && m === "POST") {
+      const { prompt } = await readBody(req);
+      if (typeof prompt !== "string" || !prompt.trim()) throw new HttpError(400, "empty prompt");
+      const err = sendMessage(id, prompt);
+      if (err === "notfound") throw new HttpError(404, "not found");
+      if (err === "busy") throw new HttpError(409, "chat is already running");
+      if (err) throw new HttpError(400, "unknown provider");
+      return json(res, 202, { ok: true });
+    }
+    if (sub === "stop" && m === "POST") { stopChat(id); return json(res, 200, { ok: true }); }
+    if (sub === "stream" && m === "GET") {
+      if (!getChat(id)) throw new HttpError(404, "not found");
+      return stream(req, res, id, Number(url.searchParams.get("after")) || 0);
+    }
+  }
+  throw new HttpError(404, "not found");
+};
+
+export const handler = async (req: IncomingMessage, res: ServerResponse) => {
+  try {
+    const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname.startsWith("/api/")) await api(req, res, url);
+    else if (req.method === "GET" || req.method === "HEAD") await serveStatic(url.pathname, res);
+    else throw new HttpError(404, "not found");
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (!res.headersSent) json(res, status, { error: e instanceof Error ? e.message : String(e) });
+    else res.end();
+  }
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { host, port } = loadConfig();
+  createServer(handler).listen(port, host, () => {
+    console.log(`daedalus on http://${host}:${port}`);
+  });
+}

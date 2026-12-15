@@ -1,0 +1,78 @@
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { getApiKey, getProviderEnv } from "../config.js";
+import { dataDir } from "../paths.js";
+import { claudeLogin } from "./claude-login.js";
+import type { AgentEvent, AgentProvider, RunOptions, ThinkingLevel } from "./types.js";
+
+// User extras (e.g. ANTHROPIC_BASE_URL) first; our config dir / API key win.
+const childEnv = () => {
+  const key = getApiKey("claude");
+  return { ...process.env, ...getProviderEnv("claude"), CLAUDE_CONFIG_DIR: dataDir("claude"), ...(key ? { ANTHROPIC_API_KEY: key } : {}) };
+};
+
+// The SDK has no "minimal"; "off" disables thinking, the rest map to adaptive thinking + effort.
+const thinkingLevels: ThinkingLevel[] = ["off", "low", "medium", "high", "xhigh"];
+const thinkingOptions = (t?: ThinkingLevel) =>
+  t === "off" ? { thinking: { type: "disabled" as const } }
+  : t === "low" || t === "medium" || t === "high" || t === "xhigh" ? { thinking: { type: "adaptive" as const }, effort: t }
+  : {};
+
+async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
+  const abortController = new AbortController();
+  opts.signal.addEventListener("abort", () => abortController.abort(), { once: true });
+  let lastSession = opts.session;
+  try {
+    for await (const msg of query({
+      prompt: opts.prompt,
+      options: {
+        cwd: opts.cwd,
+        model: opts.model,
+        resume: opts.session,
+        // Clean prompt: only the agent's own text, no Claude Code preset and no CLAUDE.md/settings files.
+        systemPrompt: opts.systemPrompt ?? "",
+        settingSources: [],
+        tools: ["Bash", "ToolSearch"], // the only tools we register
+        permissionMode: "acceptEdits",
+        abortController,
+        env: childEnv(),
+        ...thinkingOptions(opts.thinking),
+      },
+    })) {
+      if ("session_id" in msg && msg.session_id && msg.session_id !== lastSession) yield { type: "session", id: (lastSession = msg.session_id) };
+      if (msg.type === "assistant") {
+        for (const b of msg.message.content) {
+          if (b.type === "text") yield { type: "text", text: b.text };
+          else if (b.type === "tool_use") {
+            const i = b.input as Record<string, unknown>;
+            const detail = i.command ?? i.file_path ?? i.pattern ?? i.url ?? i.description;
+            yield { type: "tool", name: b.name, detail: typeof detail === "string" ? detail : undefined };
+          }
+        }
+      } else if (msg.type === "result") {
+        if (msg.subtype === "success") yield { type: "done" };
+        else yield { type: "error", message: msg.errors?.join("; ") || msg.subtype };
+      }
+    }
+  } catch (e) {
+    if (!opts.signal.aborted) yield { type: "error", message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// shortcut: the SDK lists aliases ("opus"); this table pins them to full ids. Update when new models ship.
+const FULL_ID: Record<string, string> = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2" };
+
+async function models() {
+  // Streaming input that never yields: the CLI initializes without making a model call.
+  const q = query({
+    prompt: (async function* () { await new Promise(() => {}); })(),
+    options: { env: childEnv() },
+  });
+  try {
+    return (await q.supportedModels()).map((m) => ({ id: FULL_ID[m.value] ?? m.value, label: m.displayName }));
+  } finally {
+    q.close();
+  }
+}
+
+export const claude: AgentProvider = { id: "claude", label: "Claude Code", run, models, thinkingLevels, systemPrompt: "replace", login: claudeLogin,
+  importSources: [{ label: "Claude login", from: ".claude/.credentials.json", to: ".credentials.json" }] };

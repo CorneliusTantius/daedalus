@@ -1,0 +1,125 @@
+import { appendFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { dataDir } from "./paths.js";
+import { getProvider } from "./providers/registry.js";
+import type { AgentEvent, AgentProvider } from "./providers/types.js";
+
+export type Meta = { type: "meta"; id: string; provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
+export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string };
+type Listener = (index: number, ev: ChatEvent) => void;
+
+interface Chat { meta: Meta; session?: string; events: ChatEvent[]; title?: string; updatedAt: number; run?: AbortController; subs: Set<Listener> }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const validId = (id: string) => UUID.test(id);
+const dir = () => dataDir("chats");
+const fileOf = (id: string) => join(dir(), `${id}.jsonl`);
+const cache = new Map<string, Chat>();
+
+// Overridable so tests can inject a stub provider without touching the registry.
+let resolve: (id: string) => AgentProvider | undefined = getProvider;
+export const hasProvider = (id: string) => !!resolve(id);
+export const setProviderResolver = (f: typeof resolve) => { resolve = f; };
+
+const load = (id: string): Chat | undefined => {
+  if (!validId(id)) return;
+  const hit = cache.get(id);
+  if (hit) return hit;
+  if (!existsSync(fileOf(id))) return;
+  const lines = readFileSync(fileOf(id), "utf8").split("\n").filter(Boolean);
+  const parsed = lines.flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  const meta = parsed[0];
+  if (meta?.type !== "meta") return;
+  const rest = parsed.slice(1);
+  const session = rest.filter((e) => e.type === "meta" && typeof e.session === "string").at(-1)?.session;
+  const title = rest.filter((e) => e.type === "meta" && typeof e.title === "string").at(-1)?.title;
+  const chat: Chat = { meta, title, session, events: rest.filter((e) => e.type !== "meta"), updatedAt: statSync(fileOf(id)).mtimeMs, subs: new Set() };
+  cache.set(id, chat);
+  return chat;
+};
+
+export const createChat = (o: { provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string }) => {
+  const meta: Meta = { type: "meta", id: randomUUID(), provider: o.provider, model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now() };
+  writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
+  cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
+  return meta.id;
+};
+
+const titleOf = (c: Chat) => {
+  if (c.title) return c.title;
+  const u = c.events.find((e) => e.type === "user");
+  return u && u.type === "user" ? u.text.slice(0, 60) : "New chat";
+};
+
+export const listChats = () =>
+  readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
+    .flatMap((f) => { const c = load(f.slice(0, -6)); return c ? [c] : []; })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run }));
+
+export const getChat = (id: string) => {
+  const c = load(id);
+  return c && { id, agent: c.meta.agent ?? { id: "", name: "" }, provider: c.meta.provider, model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
+};
+
+const push = (c: Chat, ev: ChatEvent) => {
+  appendFileSync(fileOf(c.meta.id), JSON.stringify(ev) + "\n");
+  c.updatedAt = Date.now();
+  c.events.push(ev);
+  for (const l of c.subs) l(c.events.length - 1, ev);
+};
+
+/** Appends the user message and starts the run in the background. Returns an error string, if any. */
+export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "badprovider" | undefined => {
+  const c = load(id);
+  if (!c) return "notfound";
+  if (c.run) return "busy";
+  const p = resolve(c.meta.provider);
+  if (!p) return "badprovider";
+  const ac = (c.run = new AbortController());
+  push(c, { type: "user", text: prompt });
+  void (async () => {
+    try {
+      for await (const ev of p.run({ chatId: id, prompt, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: c.meta.systemPrompt, thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
+        else push(c, ev);
+      }
+    } catch (e) {
+      if (!ac.signal.aborted) push(c, { type: "error", message: String(e) });
+    }
+    const last = c.events.at(-1);
+    if (last?.type !== "done" && last?.type !== "error") push(c, { type: "done" });
+    c.run = undefined;
+  })();
+  return;
+};
+
+export const stopChat = (id: string) => load(id)?.run?.abort();
+
+/** Replays events with index >= after, then streams live. Returns an unsubscribe fn. */
+export const subscribe = (id: string, after: number, fn: Listener) => {
+  const c = load(id);
+  if (!c) return;
+  for (let i = Math.max(0, after); i < c.events.length; i++) fn(i, c.events[i]);
+  c.subs.add(fn);
+  return () => { c.subs.delete(fn); };
+};
+
+export const renameChat = (id: string, title: string) => {
+  const c = load(id);
+  if (!c) return false;
+  appendFileSync(fileOf(id), JSON.stringify({ type: "meta", title }) + "\n");
+  c.title = title;
+  return true;
+};
+
+export const deleteChat = (id: string): "notfound" | "busy" | undefined => {
+  const c = load(id);
+  if (!c) return "notfound";
+  if (c.run) return "busy";
+  rmSync(fileOf(id), { force: true });
+  cache.delete(id);
+  return;
+};
