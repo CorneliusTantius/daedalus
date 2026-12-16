@@ -2,13 +2,13 @@ import { randomBytes, createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConnectors, type Connector } from "../core/config.js";
-import { DATA } from "../core/paths.js";
+import { DATA, dataDir } from "../core/paths.js";
 
 // OAuth sign-in for remote (http) MCP connectors: discovery, optional dynamic client registration, PKCE, refresh.
 // Tokens live in ~/.daedalus/data/oauth.json (mode 600), apart from config.json.
 interface Tokens { access: string; refresh?: string; expires?: number }
 interface Entry { tokenUrl: string; redirect: string; clientId: string; clientSecret?: string; tokens?: Tokens }
-const file = () => join(DATA, "oauth.json");
+const file = () => (dataDir("."), join(DATA, "oauth.json"));
 const read = (): Record<string, Entry> => { try { return existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : {}; } catch { return {}; } };
 const write = (d: Record<string, Entry>) => writeFileSync(file(), JSON.stringify(d, null, 2), { mode: 0o600 });
 

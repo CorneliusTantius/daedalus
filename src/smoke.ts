@@ -40,6 +40,11 @@ const first = await call("/api/tasks", "POST", { title: "First card" });
 assert.equal(first.status, 201);
 assert.equal((await call(`/api/tasks/${(await first.json()).id}`, "DELETE")).status, 204);
 
+// same for saving a sign-in (signOut writes oauth.json the same way sign-in does)
+rmSync(DATA, { recursive: true, force: true });
+signOut("none");
+assert.ok(existsSync(join(DATA, "oauth.json")));
+
 // run persists to jsonl
 const { id } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).status, 400);
