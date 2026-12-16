@@ -22,6 +22,7 @@ import { toast, toasts, dismiss } from "../web/src/toast.js";
 const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal }) {
+    if (prompt.startsWith("remember?")) { yield { type: "session", id: "s1" }; yield { type: "text", text: prompt }; return; }
     if (prompt.startsWith("boom")) { yield { type: "error", message: "sign-in expired" }; return; }
     yield { type: "text", text: "hi " + prompt };
     if (prompt.startsWith("slow")) await new Promise<void>((r) => signal.addEventListener("abort", () => r()));
@@ -64,7 +65,7 @@ const c = await waitIdle(id);
 assert.deepEqual(c.events.map((e: { type: string }) => e.type), ["user", "text", "text", "done"]);
 const lines = readFileSync(join(DATA, "chats", `${id}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
 assert.equal(lines[0].type, "meta");
-assert.equal(lines.length, 5);
+assert.equal(lines.length, 6); // meta, user, two texts, done, and which memory the chat saw
 
 // stream replay with ?after
 const sse = await fetch(`${base}/api/chats/${id}/stream?after=2`, { headers: H });
@@ -373,5 +374,18 @@ assert.equal(pendingAsk.value?.danger, true);
 pendingAsk.value?.done(true);
 assert.equal(await newer, true);
 assert.equal(pendingAsk.value, null);
+// an older conversation is told once when memory changes; the chat itself shows only what was typed
+const { id: old } = await (await call("/api/chats", "POST", {})).json();
+const saw = async () => {
+  await call(`/api/chats/${old}/messages`, "POST", { prompt: "remember?" });
+  const { events } = await waitIdle(old);
+  assert.equal(events.findLast((e: { type: string }) => e.type === "user").text, "remember?");
+  return events.findLast((e: { type: string }) => e.type === "text").text as string;
+};
+assert.equal(await saw(), "remember?"); // a new conversation has it in its system prompt
+assert.equal(await saw(), "remember?");
+writeFileSync(join(DATA, "memory.md"), "- likes tea\n");
+assert.ok((await saw()).includes("- likes tea"));
+assert.equal(await saw(), "remember?");
 console.log("smoke ok");
 srv.close(); process.exit(0);

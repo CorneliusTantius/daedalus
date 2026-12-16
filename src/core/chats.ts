@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { enabledConnectors, loadConfig } from "./config.js";
 import { withSkills } from "../features/skills.js";
-import { withMemory } from "../features/memory.js";
+import { memoryUpdate, withMemory } from "../features/memory.js";
 import { withOAuth } from "../features/oauth.js";
 import { dataDir } from "./paths.js";
 import { getEngine } from "../engines/registry.js";
@@ -14,7 +14,7 @@ export type Meta = { type: "meta"; id: string; provider: string; model: string; 
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string };
 type Listener = (index: number, ev: ChatEvent) => void;
 
-interface Chat { meta: Meta; session?: string; events: ChatEvent[]; title?: string; updatedAt: number; run?: AbortController; subs: Set<Listener> }
+interface Chat { meta: Meta; session?: string; seen?: string; events: ChatEvent[]; title?: string; updatedAt: number; run?: AbortController; subs: Set<Listener> }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validId = (id: string) => UUID.test(id);
@@ -40,7 +40,8 @@ const load = (id: string): Chat | undefined => {
   const rest = parsed.slice(1);
   const session = rest.filter((e) => e.type === "meta" && typeof e.session === "string").at(-1)?.session;
   const title = rest.filter((e) => e.type === "meta" && typeof e.title === "string").at(-1)?.title;
-  const chat: Chat = { meta, title, session, events: rest.filter((e) => e.type !== "meta"), updatedAt: statSync(fileOf(id)).mtimeMs, subs: new Set() };
+  const seen = rest.filter((e) => e.type === "meta" && typeof e.memory === "string").at(-1)?.memory;
+  const chat: Chat = { meta, title, session, seen, events: rest.filter((e) => e.type !== "meta"), updatedAt: statSync(fileOf(id)).mtimeMs, subs: new Set() };
   cache.set(id, chat);
   return chat;
 };
@@ -113,9 +114,10 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const ac = (c.run = new AbortController());
   const agent = loadConfig().agents.find((a) => a.id === c.meta.agent?.id); // live, so editing an agent's access applies to its existing chats
   push(c, { type: "user", text: prompt });
+  const memory = memoryUpdate(c.seen, !!c.session);
   void (async () => {
     try {
-      for await (const ev of p.run({ chatId: id, prompt, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(withSkills(c.meta.systemPrompt, agent?.skills)), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(withSkills(c.meta.systemPrompt, agent?.skills)), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
         if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
         else push(c, ev);
       }
@@ -124,6 +126,8 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     }
     const last = c.events.at(-1);
     if (last?.type !== "done" && last?.type !== "error") push(c, { type: "done" });
+    // only a run that did not fail counts as having seen it
+    if (c.events.at(-1)?.type !== "error" && c.seen !== memory.tag) { c.seen = memory.tag; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", memory: memory.tag }) + "\n"); }
     c.run = undefined;
     if (!ac.signal.aborted) afterRun(id);
   })();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA, dataDir } from "../core/paths.js";
@@ -21,4 +22,12 @@ export const withMemory = (prompt?: string) => {
   const body = text.length <= MAX_INLINE ? `Current contents:\n---\n${text}\n---` : `It is long, so read it with your shell when it could matter.`;
   const block = `You have a long-term memory shared by all agents: the file ${f}. ${body}\nWhen you learn something durable (the user's preferences, facts about their setup, decisions made), append one short line to that file with your shell. Keep it concise and never store secrets.`;
   return [prompt ?? "", block].filter(Boolean).join("\n\n");
+};
+
+// A conversation keeps the system prompt it started with, so a later change to memory travels with the next message.
+export const memoryUpdate = (seen: string | undefined, resumed: boolean) => {
+  const text = loadMemory().trim(), tag = createHash("sha1").update(text).digest("hex");
+  if (!resumed || seen === tag) return { tag, note: "" };
+  const now = text.length <= MAX_INLINE ? `It now reads:\n---\n${text}\n---` : `Read ${memoryFile()} again when it could matter.`;
+  return { tag, note: `\n\n(Note from the app, not from the user: your long-term memory changed since you last saw it. ${now})` };
 };
