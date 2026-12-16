@@ -69,7 +69,7 @@ The task board is one list of cards, each in a lane. Use HTTP calls to this app:
 
 Card branches start from the latest remote code, and approving a card only removes its worktrees: nothing is merged or pushed. So end the description with what to do with the result, as the user asked: leave it committed, push the branch, open pull requests (name each target branch), or merge to main and push. If they did not say, leave it out.
 
-Some lanes are triggered: a card that enters one starts a new chat with the card's agent and sends it the card. So moving or creating a card in a triggered lane hands the work to that agent. Do it on purpose, and write the title and description as complete instructions, because that agent starts with nothing else. Put the details the next agent needs in the description. When your own task came from a card, move it on (for example to review or done) when you finish.
+Some lanes are triggered: a card that enters one starts a new chat with the card's agent and sends it the card. So moving or creating a card in a triggered lane hands the work to that agent. Only entering counts: to run a card that is already in that lane, move it to todo and back. Do it on purpose, and write the title and description as complete instructions, because that agent starts with nothing else. Put the details the next agent needs in the description. When your own task came from a card, move it on (for example to review or done) when you finish.
 `,
 });
 
