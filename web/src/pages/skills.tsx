@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { skills, saveSkills, type Skill } from '../state';
+import { askConfirm } from '../confirm';
 import { Field, ListPage, Sec, Switch } from '../ui';
 
 type Row = Skill & { key: string; isNew: boolean };
@@ -18,8 +19,8 @@ export function SkillsPage() {
     const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', description: '', body: '', enabled: true, isNew: true };
     setRows([...rows, r]); setSel(r.key);
   };
-  const del = () => {
-    if (!cur || !confirm(`Delete skill "${cur.id || 'new skill'}"${cur.isNew ? '' : ' and its folder'}?`)) return;
+  const del = async () => {
+    if (!cur || !(await askConfirm(`Delete skill "${cur.id || 'new skill'}"${cur.isNew ? '' : ' and its folder'}?`, { danger: true }))) return;
     const left = rows.filter((r) => r.key !== sel); setRows(left); setSel(left[0]?.key ?? '');
   };
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(skills.value);

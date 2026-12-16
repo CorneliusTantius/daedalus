@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Switch } from '../ui';
 import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
+import { askConfirm } from '../confirm';
 
 const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
@@ -90,8 +91,8 @@ export function AgentsPage() {
     const a: Agent = { id: 'agent-' + Math.random().toString(36).slice(2, 6), name: 'New agent', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', systemPrompt: '', cwd: '', connectors: null, skills: null };
     setS({ ...s, agents: [...s.agents, a] }); setSel(a.id);
   };
-  const del = () => {
-    if (!cur || cur.id === 'daedalus' || !confirm(`Delete agent "${cur.name}"? Its existing chats stay, grouped under its name.`)) return;
+  const del = async () => {
+    if (!cur || cur.id === 'daedalus' || !(await askConfirm(`Delete agent "${cur.name}"? Its existing chats stay, grouped under its name.`, { danger: true }))) return;
     const agents = s.agents.filter((a) => a.id !== cur.id);
     setS({ ...s, agents, defaultAgent: s.defaultAgent === cur.id ? 'daedalus' : s.defaultAgent });
     setSel(s.defaultAgent === cur.id ? 'daedalus' : s.defaultAgent);

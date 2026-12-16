@@ -16,7 +16,7 @@ export function ImprovePage() {
       <span class="chip">{KIND[x.kind]}</span>
       {x.target && <span class="sgname">{name(x)}{x.kind === 'skill' && !x.before ? ' (new)' : ''}</span>}
       <span class="grow" />
-      <button type="button" class="clink" onClick={() => { if (go('chat')) openChat(x.chat); }}>From chat</button>
+      <button type="button" class="clink" onClick={async () => { if (await go('chat')) openChat(x.chat); }}>From chat</button>
     </div>
   );
   return (

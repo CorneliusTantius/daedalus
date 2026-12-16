@@ -14,6 +14,7 @@ import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./engines/claude-login.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
+import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import type { Engine } from "./engines/types.js";
 
 const fake: Engine = {
@@ -344,5 +345,13 @@ assert.equal(await from({ host: "evil.example", origin: "http://evil.example" })
 assert.equal(await from({ host: "evil.example" }, "GET"), 403);
 assert.equal(await from({ host: "box.tail1234.ts.net", origin: "https://box.tail1234.ts.net" }), 200);
 assert.equal(await from({ host: "127.0.0.1:1", origin: "https://box.ts.net", "x-forwarded-host": "box.ts.net" }), 200);
+// the web page's confirm dialog: each question is answered exactly once, and a newer one says No to the older
+const older = askConfirm("one?"), newer = askConfirm("two?", { danger: true });
+assert.equal(await Promise.race([older, "unanswered"]), false);
+assert.equal(pendingAsk.value?.message, "two?");
+assert.equal(pendingAsk.value?.danger, true);
+pendingAsk.value?.done(true);
+assert.equal(await newer, true);
+assert.equal(pendingAsk.value, null);
 console.log("smoke ok");
 srv.close(); process.exit(0);

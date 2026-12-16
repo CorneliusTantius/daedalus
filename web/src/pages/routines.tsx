@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from '../state';
+import { askConfirm } from '../confirm';
 import { Field, ListPage, Sec, Switch } from '../ui';
 
 // Server-owned run history is not editable; compare and save only the fields the form controls.
@@ -25,8 +26,8 @@ export function RoutinesPage() {
     const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: '', agent: settings.value.defaultAgent || agents[0]?.id || '', prompt: '', schedule: { kind: 'daily', time: '09:00', days: [] }, enabled: true, isNew: true };
     setRows([...rows, r]); setSel(r.key);
   };
-  const del = () => {
-    if (!cur || !confirm(`Delete routine "${cur.name || 'new routine'}"?`)) return;
+  const del = async () => {
+    if (!cur || !(await askConfirm(`Delete routine "${cur.name || 'new routine'}"?`, { danger: true }))) return;
     const left = rows.filter((r) => r.key !== sel); setRows(left); setSel(left[0]?.key ?? '');
   };
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(routines.value.map((r) => strip(toRow(r))));
@@ -108,7 +109,7 @@ export function RoutinesPage() {
           {cur.lastError && <div class="note err">{cur.lastError}</div>}
           <div class="inline">
             <button class="btn" type="button" disabled={dirty} title={dirty ? 'Save first' : ''} onClick={runNow}>Run now</button>
-            {cur.lastChat && <button class="btn" type="button" onClick={() => { if (go('chat')) openChat(cur.lastChat!); }}>Open last chat</button>}
+            {cur.lastChat && <button class="btn" type="button" onClick={async () => { if (await go('chat')) openChat(cur.lastChat!); }}>Open last chat</button>}
           </div>
         </Sec>}
 
