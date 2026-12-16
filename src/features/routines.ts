@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../core/config.js";
-import { DATA } from "../core/paths.js";
+import { DATA, dataDir } from "../core/paths.js";
 import { getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
 
 // A routine = an agent + an instruction + a schedule. Each run opens a fresh chat with that agent and sends the instruction.
@@ -13,7 +13,7 @@ export interface Routine {
 }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-const file = () => join(DATA, "routines.json");
+const file = () => (dataDir("."), join(DATA, "routines.json"));
 const MIN_MINUTES = 5; // guards against a runaway loop burning the user's quota
 
 export const loadRoutines = (): Routine[] => {

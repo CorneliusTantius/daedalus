@@ -40,6 +40,12 @@ const first = await call("/api/tasks", "POST", { title: "First card" });
 assert.equal(first.status, 201);
 assert.equal((await call(`/api/tasks/${(await first.json()).id}`, "DELETE")).status, 204);
 
+// same for saving a routine
+rmSync(DATA, { recursive: true, force: true });
+const firstAgent = (await (await call("/api/settings")).json()).defaultAgent;
+assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
+assert.equal((await call("/api/routines", "PUT", { routines: [] })).status, 200);
+
 // run persists to jsonl
 const { id } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).status, 400);
