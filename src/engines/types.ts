@@ -10,6 +10,8 @@ export type AgentEvent =
   | { type: "toolError"; detail: string } // a failed tool call: not shown, kept so the chat review can learn from it
   | { type: "session"; id: string }      // opaque resume token; core persists it and passes it back as RunOptions.session
   | { type: "error"; message: string }
+  | { type: "context"; used: number; window: number } // how full the conversation is, after a run
+  | { type: "compacted" }  // older messages were summarised to make room
   | { type: "done" };
 
 import type { Connector } from "../core/config.js";

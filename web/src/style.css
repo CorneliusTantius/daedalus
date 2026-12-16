@@ -406,3 +406,4 @@ dialog.taskdlg :is(button,select):focus-visible{box-shadow:var(--glow)}
 .iby{display:flex;gap:.6rem;align-items:baseline;margin-bottom:.25rem}.iby time{color:var(--mute);font-size:.75rem}
 dialog.taskdlg textarea.inew{flex-shrink:0}
 .ichats{display:flex;flex-direction:column;gap:.4rem}
+.lognote{align-self:center;font-size:.75rem;color:var(--mute)}

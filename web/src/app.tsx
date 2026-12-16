@@ -10,7 +10,7 @@ import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, improve, modalOpen, notice, items, drawer, settingsTab,
+  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, events, conn, settings, engines, improve, modalOpen, notice, items, drawer, settingsTab,
   init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
@@ -131,6 +131,7 @@ function Log() {
         if (!Array.isArray(g)) {
           if (g.kind === 'bot') return <div class="msg bot md" dangerouslySetInnerHTML={{ __html: md(g.text) }} />;
           if (g.kind === 'user') return <div class="msg user">{g.text}</div>;
+          if (g.kind === 'note') return <div class="lognote">{g.text}</div>;
           return <div class="callout" role="alert">{g.text}</div>;
         }
         return (
@@ -157,6 +158,7 @@ function Composer() {
   const [text, setText] = useState('');
   const m = chatMeta.value;
   const chips = [m.agent?.name, engines.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
+  const ctx = events.value.findLast((e) => e.type === 'context');
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; } }, [text]);
   const submit = () => {
@@ -173,7 +175,9 @@ function Composer() {
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }} />
         <div class="cbar">
-          <div class="cmeta">{chips.map((c) => <span class="cchip">{c}</span>)}</div>
+          <div class="cmeta">{chips.map((c) => <span class="cchip">{c}</span>)}
+            {ctx?.type === 'context' && <span class="cchip" title={`${ctx.used.toLocaleString()} of ${ctx.window.toLocaleString()} tokens. Older messages are summarised automatically near the limit.`}>{Math.round((ctx.used / ctx.window) * 100)}% context</span>}
+          </div>
           {running.value
             ? <button class="ico send stop" type="button" aria-label="Stop" title="Stop" onClick={() => stop()}><Icon n="stop" /></button>
             : <button class="ico send" type="submit" aria-label="Send" title="Send" disabled={!text.trim()}><Icon n="send" /></button>}

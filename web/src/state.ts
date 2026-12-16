@@ -6,6 +6,8 @@ export type ChatEvent =
   | { type: 'tool'; name: string; detail?: string }
   | { type: 'toolError'; detail: string } // only the server-side review reads these
   | { type: 'error'; message: string }
+  | { type: 'context'; used: number; window: number }
+  | { type: 'compacted' }
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
 // cwd: '' = global workspace, '~' = home, else one of the workspaces; connectors/skills: allowed ids, null = every enabled one
@@ -207,7 +209,7 @@ export async function saveProviderConfig(id: string, env: Record<string, string>
 }
 
 // Group consecutive text events into one bubble.
-export type Item = { kind: 'user' | 'bot' | 'tool' | 'err'; text: string };
+export type Item = { kind: 'user' | 'bot' | 'tool' | 'err' | 'note'; text: string };
 export const items = computed<Item[]>(() => {
   const out: Item[] = [];
   for (const e of events.value) {
@@ -217,6 +219,7 @@ export const items = computed<Item[]>(() => {
     } else if (e.type === 'user') out.push({ kind: 'user', text: e.text });
     else if (e.type === 'tool') out.push({ kind: 'tool', text: e.name + (e.detail ? ': ' + e.detail : '') });
     else if (e.type === 'error') out.push({ kind: 'err', text: e.message });
+    else if (e.type === 'compacted') out.push({ kind: 'note', text: 'Earlier messages were summarised to free up context' });
   }
   return out;
 });

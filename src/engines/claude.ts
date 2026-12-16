@@ -17,10 +17,14 @@ const thinkingOptions = (t?: ThinkingLevel) =>
   : t === "low" || t === "medium" || t === "high" || t === "xhigh" ? { thinking: { type: "adaptive" as const }, effort: t }
   : {};
 
+// Models offer up to 1M tokens, which would let a chat grow huge and costly before it is summarised.
+// shortcut: one cap for every agent; make it a per-agent setting if one needs more.
+const CONTEXT_WINDOW = 200_000;
+
 async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   const abortController = new AbortController();
   opts.signal.addEventListener("abort", () => abortController.abort(), { once: true });
-  let lastSession = opts.session;
+  let lastSession = opts.session, used = 0;
   try {
     for await (const msg of query({
       prompt: opts.prompt,
@@ -31,6 +35,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         // Clean prompt: only the agent's own text, no Claude Code preset and no CLAUDE.md/settings files.
         systemPrompt: opts.systemPrompt ?? "",
         settingSources: [],
+        settings: { autoCompactWindow: CONTEXT_WINDOW }, // the SDK compacts on its own as this fills up
         tools: opts.noTools ? [] : ["Bash", "ToolSearch"], // the only built-in tools we register; MCP tools come from connectors
         mcpServers: Object.fromEntries((opts.connectors ?? []).map((c) => [c.id, c.type === "http"
           ? { type: "http" as const, url: c.url, headers: c.headers }
@@ -44,7 +49,10 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
       },
     })) {
       if ("session_id" in msg && msg.session_id && msg.session_id !== lastSession) yield { type: "session", id: (lastSession = msg.session_id) };
-      if (msg.type === "assistant") {
+      if (msg.type === "system" && msg.subtype === "compact_boundary") yield { type: "compacted" };
+      else if (msg.type === "assistant") {
+        const u = msg.message.usage;
+        if (u) used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
         for (const b of msg.message.content) {
           if (b.type === "text") yield { type: "text", text: b.text };
           else if (b.type === "tool_use") {
@@ -60,6 +68,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
           yield { type: "toolError", detail: text.slice(0, 400) };
         }
       } else if (msg.type === "result") {
+        if (used) yield { type: "context", used, window: CONTEXT_WINDOW };
         if (msg.subtype === "success") yield { type: "done" };
         else yield { type: "error", message: msg.errors?.join("; ") || msg.subtype };
       }
