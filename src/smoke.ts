@@ -17,7 +17,7 @@ const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal }) {
     yield { type: "text", text: "hi " + prompt };
-    if (prompt === "slow") await new Promise<void>((r) => signal.addEventListener("abort", () => r()));
+    if (prompt.startsWith("slow")) await new Promise<void>((r) => signal.addEventListener("abort", () => r()));
     yield { type: "text", text: "end" };
   },
 };
@@ -140,6 +140,18 @@ assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) =>
 rmSync(join(p1.cwd, "web", "wip.txt"));
 assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
 assert.ok(!existsSync(join(p1.cwd, "web")));
+// concluding a card whose agent is still running keeps its worktree and says so; once it stops, concluding again removes it
+await call("/api/settings", "PUT", { cwd: ws });
+const t5 = await (await call("/api/tasks", "POST", { title: "slow", repos: ["web"] })).json();
+await call(`/api/tasks/${t5.id}/run`, "POST");
+const busy = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "concluded" }, UI)).json();
+assert.ok(busy.warn.includes("still running") && existsSync(join(busy.workdir, ".git")));
+await call(`/api/chats/${busy.chat}/stop`, "POST");
+await waitIdle(busy.chat);
+await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "done" });
+const gone = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "concluded" }, UI)).json();
+assert.ok(!gone.warn && !gone.workdir && !existsSync(busy.workdir));
+await call(`/api/tasks/${t5.id}`, "DELETE");
 rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
 // auto-improve: bad or unchanged suggestions are dropped; only the web page approves; a stale prompt edit is refused
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
