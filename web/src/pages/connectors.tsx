@@ -3,7 +3,7 @@ import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type C
 import { askConfirm } from '../confirm';
 import { KV } from '../kv';
 import { toastError } from '../toast';
-import { Field, ListPage, Sec, Switch } from '../ui';
+import { Field, ListPage, Sec, Select, Switch } from '../ui';
 
 // Form shape: args as one line, env/headers as rows; `key` identifies a row before a new connector has an id.
 type Row = { key: string; id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string; env: [string, string][]; url: string; headers: [string, string][] };
@@ -70,10 +70,8 @@ export function ConnectorsPage() {
             <input id="cname" value={cur.name} autocomplete="off" onInput={(e) => set({ name: e.currentTarget.value })} />
           </Field>
           <Field id="ctype" label="Type">
-            <select id="ctype" value={cur.type} onChange={(e) => set({ type: e.currentTarget.value as Row['type'] })}>
-              <option value="stdio">Local command</option>
-              <option value="http">Remote URL</option>
-            </select>
+            <Select id="ctype" value={cur.type} onChange={(type) => set({ type })}
+              options={[{ value: 'stdio', label: 'Local command' }, { value: 'http', label: 'Remote URL' }]} />
           </Field>
         </Sec>
 

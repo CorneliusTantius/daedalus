@@ -4,6 +4,7 @@ import { Icon } from '../icons';
 import { md } from '../md';
 import { toastError as fail } from '../toast';
 import { askConfirm } from '../confirm';
+import { Select } from '../ui';
 
 const CONCLUDE = 'Approve this card? Its branch is merged into the repo (not pushed), then its worktrees and merged branch are removed.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
@@ -165,19 +166,16 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
             {comment.trim() && <div class="inline"><button class="btn" type="button" onClick={post}>Comment</button></div>}
           </div>
           <div class="iside">
-            <select class={'istatus ' + lane} aria-label="Status" value={lane} onChange={(e) => setLane(e.currentTarget.value as Lane)}>
-              {LANES.map(([v, l]) => <option value={v}>{l}</option>)}
-            </select>
+            <Select class={'istatus ' + lane} aria-label="Status" value={lane} onChange={setLane}
+              options={LANES.map(([value, label]) => ({ value, label }))} />
             {running && <span class="work"><i />Agent working</span>}
             {live.error && <div class="iflag err">{live.error}</div>}
             {live.warn && <div class="iflag">{live.warn}</div>}
             <div class="idetails">
               <h3>Details</h3>
               <label for="tagent">Assignee</label>
-              <select id="tagent" value={agent} onChange={(e) => setAgent(e.currentTarget.value)}>
-                <option value="">Default agent</option>
-                {settings.value.agents.map((a) => <option value={a.id}>{a.name}</option>)}
-              </select>
+              <Select id="tagent" value={agent} onChange={setAgent}
+                options={[{ value: '', label: 'Default agent' }, ...settings.value.agents.map((a) => ({ value: a.id, label: a.name }))]} />
               {shown.length > 0 && <>
                 <span class="ilabel">Repos</span>
                 {locked
