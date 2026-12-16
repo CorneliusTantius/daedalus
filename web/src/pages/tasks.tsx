@@ -65,7 +65,7 @@ export function TasksPage() {
 function Card({ t, edit }: { t: Task; edit: () => void }) {
   const running = !!t.chat && !!chats.value.find((c) => c.id === t.chat)?.running;
   return (
-    <div class="card" draggable onDragStart={(e) => e.dataTransfer?.setData('text/plain', t.id)}>
+    <div class={running ? 'card busy' : 'card'} draggable onDragStart={(e) => e.dataTransfer?.setData('text/plain', t.id)}>
       <button type="button" class="cmain" onClick={edit}>
         <span class="ctitle">{t.title}</span>
         {t.description && <span class="cdesc">{t.description}</span>}
@@ -75,8 +75,10 @@ function Card({ t, edit }: { t: Task; edit: () => void }) {
       {(t.chat || t.error || t.agent) && (
         <div class="cfoot">
           {running ? <span class="work"><i />Working</span>
-            : t.error ? <span class="cerr" title={t.error}>{t.error}</span>
-            : t.chat ? <button type="button" class="clink" onClick={() => { if (go('chat')) openChat(t.chat!); }}>Open chat</button> : null}
+            : <>
+              {t.error && <span class="cerr" title={t.error}>{t.error}</span>}
+              {t.chat && <button type="button" class="clink" onClick={() => { if (go('chat')) openChat(t.chat!); }}>Open chat</button>}
+            </>}
           {t.agent && <span class="cagent">{settings.value.agents.find((a) => a.id === t.agent)?.name ?? t.agent}</span>}
         </div>
       )}

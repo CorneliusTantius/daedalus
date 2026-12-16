@@ -95,6 +95,16 @@ export const runTask = (id: string, moved = false) => {
   } catch (e) { update(id, { error: (e as Error).message }); }
 };
 
+const FAILED = "run failed: ";
+/** A run ended: show its failure on the card it was working, or clear an earlier one if the chat has since succeeded. */
+export const noteRun = (chat: string) => {
+  const t = loadTasks().find((x) => x.chat === chat);
+  if (!t) return;
+  const events = getChat(chat)?.events ?? [], last = events.slice(events.findLastIndex((e) => e.type === "user")).findLast((e) => e.type === "error");
+  if (last?.type === "error") update(t.id, { error: FAILED + last.message });
+  else if (t.error?.startsWith(FAILED)) update(t.id, { error: undefined });
+};
+
 /** Approved: remove the card's worktrees where safe, and its chats if that setting is on. What was kept is noted on the card. */
 const conclude = (id: string) => {
   const t = loadTasks().find((x) => x.id === id), b = read();

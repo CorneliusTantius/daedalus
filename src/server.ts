@@ -6,7 +6,7 @@ import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, lo
 import { loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
-import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask } from "./features/tasks.js";
+import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask, noteRun } from "./features/tasks.js";
 import { actImprove, loadImprove, maybeReview, setImprove } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
@@ -312,7 +312,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   }
 };
 
-onRunDone((id) => { void maybeReview(id, engineFor).catch((e) => console.error("review failed:", e)); });
+onRunDone((id) => { noteRun(id); void maybeReview(id, engineFor).catch((e) => console.error("review failed:", e)); });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();

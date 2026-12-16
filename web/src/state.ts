@@ -68,7 +68,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   return r.status === 204 || r.status === 202 ? (undefined as T) : r.json().catch(() => undefined as T);
 }
 
-let poll: ReturnType<typeof setInterval> | undefined;
+let poll: ReturnType<typeof setInterval> | undefined, boardPoll: ReturnType<typeof setInterval> | undefined;
 let es: EventSource | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -141,7 +141,9 @@ export async function init() {
     const [, s, p, c, k, mem, rt, oa, tk, ln, mx, imp] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings'), api<typeof improve.value>('/improve')]);
     settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx; improve.value = imp;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); if (view.value === 'tasks') reloadTasks().catch(() => {}); reloadImprove().catch(() => {}); }, 10000);
+    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadImprove().catch(() => {}); }, 10000);
+    // the board changes on its own while agents hand cards on, so it refreshes faster
+    if (!boardPoll) boardPoll = setInterval(() => { if (view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
   } catch (e) {
     notice.value = String((e as Error).message);
   }

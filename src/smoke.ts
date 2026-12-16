@@ -17,6 +17,7 @@ import type { Engine } from "./engines/types.js";
 const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal }) {
+    if (prompt.startsWith("boom")) { yield { type: "error", message: "sign-in expired" }; return; }
     yield { type: "text", text: "hi " + prompt };
     if (prompt.startsWith("slow")) await new Promise<void>((r) => signal.addEventListener("abort", () => r()));
     yield { type: "text", text: "end" };
@@ -130,6 +131,18 @@ assert.ok(hop.error.includes("stopped after 8"));
 await call(`/api/tasks/${hop.id}`, "DELETE");
 await call("/api/lanes/review", "PUT", { run: false });
 await call("/api/lanes/ready", "PUT", { run: false });
+
+// a failed run shows on its card; a later good run in the same chat clears it
+let bad = await (await call("/api/tasks", "POST", { title: "boom" })).json();
+await call(`/api/tasks/${bad.id}/run`, "POST");
+const cardOf = async () => (await (await call("/api/tasks")).json()).find((x: { id: string }) => x.id === bad.id);
+bad = await cardOf();
+await waitIdle(bad.chat);
+assert.equal((await cardOf()).error, "run failed: sign-in expired");
+await call(`/api/chats/${bad.chat}/messages`, "POST", { prompt: "again" });
+await waitIdle(bad.chat);
+assert.equal((await cardOf()).error, undefined);
+await call(`/api/tasks/${bad.id}`, "DELETE");
 
 // Concluded: only from the web page; Concluded cannot be triggered
 const UI = { ...H, "x-daedalus-ui": "1" };
