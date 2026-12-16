@@ -4,12 +4,13 @@ import { ConnectorsPage } from './pages/connectors';
 import { SkillsPage } from './pages/skills';
 import { AgentsPage } from './pages/agents';
 import { MemoryPage } from './pages/memory';
+import { ImprovePage } from './pages/improve';
 import { RoutinesPage } from './pages/routines';
 import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, modalOpen, notice, items, drawer, settingsTab,
+  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, improve, modalOpen, notice, items, drawer, settingsTab,
   init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
@@ -72,6 +73,9 @@ function Sidebar() {
         </button>
         <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={() => { if (go('memory')) drawer.value = false; }}>
           <span class="t"><Icon n="book" />Memory</span>
+        </button>
+        <button class={view.value === 'improve' ? 'item on' : 'item'} type="button" onClick={() => { if (go('improve')) drawer.value = false; }}>
+          <span class="t"><Icon n="refresh" />Improve</span>{improve.value.pending.length > 0 && <span class="count">{improve.value.pending.length}</span>}
         </button>
       </nav>
       {err && <div class="note err" role="alert">{err}</div>}
@@ -305,6 +309,7 @@ export function App() {
             : view.value === 'memory' ? <MemoryPage />
             : view.value === 'routines' ? <RoutinesPage />
             : view.value === 'tasks' ? <TasksPage />
+            : view.value === 'improve' ? <ImprovePage />
             : <>
               <Log />
               {notice.value && <div class="note err" style="padding:0 1rem" role="alert">{notice.value}</div>}

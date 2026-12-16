@@ -69,6 +69,8 @@ Some lanes are triggered: a card that enters one starts a new chat with the card
 `,
 });
 
+export const builtinSkillIds = () => Object.keys(builtin());
+
 const seed = () => {
   for (const [id, text] of Object.entries(builtin())) {
     const f = fileOf(id);

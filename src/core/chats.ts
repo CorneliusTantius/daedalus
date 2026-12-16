@@ -24,6 +24,7 @@ const cache = new Map<string, Chat>();
 
 // Overridable so tests can inject a stub provider without touching the registry.
 let resolve: (id: string) => Engine | undefined = getEngine;
+export const engineFor = (id: string) => resolve(id);
 export const hasEngine = (id: string) => !!resolve(id);
 export const setEngineResolver = (f: typeof resolve) => { resolve = f; };
 
@@ -90,6 +91,10 @@ const push = (c: Chat, ev: ChatEvent) => {
   for (const l of c.subs) l(c.events.length - 1, ev);
 };
 
+// Set by the server: runs after a chat finishes on its own (not stopped by the user).
+let afterRun: (id: string) => void = () => {};
+export const onRunDone = (f: typeof afterRun) => { afterRun = f; };
+
 /** Appends the user message and starts the run in the background. Returns an error string, if any. */
 export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "badprovider" | undefined => {
   const c = load(id);
@@ -112,6 +117,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     const last = c.events.at(-1);
     if (last?.type !== "done" && last?.type !== "error") push(c, { type: "done" });
     c.run = undefined;
+    if (!ac.signal.aborted) afterRun(id);
   })();
   return;
 };

@@ -22,6 +22,7 @@ export interface RunOptions {
   thinking?: ThinkingLevel; // omit for provider default; only set to a level in provider.thinkingLevels
   model?: string;      // provider-specific model id; omit for provider default
   connectors?: Connector[]; // enabled MCP servers to give the agent (see Engine.connectors)
+  noTools?: boolean;     // run with every tool off (used to review a chat); only set for engines with Engine.noTools
   signal: AbortSignal; // aborted when the client disconnects or cancels
 }
 
@@ -63,6 +64,7 @@ export interface Engine {
   systemPrompt: "replace" | "prepend";
   // true if run() hands opts.connectors (MCP servers) to the SDK, pre-approved since runs are headless. false = ignored.
   connectors: boolean;
+  noTools?: boolean; // true if run() honors opts.noTools
   thinkingLevels?: ThinkingLevel[]; // levels this SDK can honor (omit if it has no such control); the UI only offers these
   login?: LoginHandler;
   importSources?: ImportSource[]; // existing-install files that "Import" may copy (auth/config only, never history)

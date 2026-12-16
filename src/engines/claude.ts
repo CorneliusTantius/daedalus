@@ -31,13 +31,13 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         // Clean prompt: only the agent's own text, no Claude Code preset and no CLAUDE.md/settings files.
         systemPrompt: opts.systemPrompt ?? "",
         settingSources: [],
-        tools: ["Bash", "ToolSearch"], // the only built-in tools we register; MCP tools come from connectors
+        tools: opts.noTools ? [] : ["Bash", "ToolSearch"], // the only built-in tools we register; MCP tools come from connectors
         mcpServers: Object.fromEntries((opts.connectors ?? []).map((c) => [c.id, c.type === "http"
           ? { type: "http" as const, url: c.url, headers: c.headers }
           : { type: "stdio" as const, command: c.command, args: c.args, env: c.env }])),
         strictMcpConfig: true, // only our connectors, no MCP config files
-        allowedTools: ["Bash", ...(opts.connectors ?? []).map((c) => `mcp__${c.id}`)], // headless nobody can click approve: pre-approve every shell command and each connector's tools
-        permissionMode: "acceptEdits",
+        allowedTools: opts.noTools ? [] : ["Bash", ...(opts.connectors ?? []).map((c) => `mcp__${c.id}`)], // headless nobody can click approve: pre-approve every shell command and each connector's tools
+        permissionMode: opts.noTools ? "default" : "acceptEdits",
         abortController,
         env: childEnv(),
         ...thinkingOptions(opts.thinking),
@@ -79,6 +79,6 @@ async function models() {
   }
 }
 
-export const claude: Engine = { id: "claude", label: "Claude Code", run, models, thinkingLevels, systemPrompt: "replace", connectors: true, login: claudeLogin,
+export const claude: Engine = { id: "claude", label: "Claude Code", run, models, thinkingLevels, systemPrompt: "replace", connectors: true, noTools: true, login: claudeLogin,
   auth: { account: "Claude account (Pro / Max)", key: { label: "Anthropic API key", hint: "Starts with sk-ant-. Billed per use, separately from a Claude subscription." } },
   importSources: [{ label: "Claude login", from: ".claude/.credentials.json", to: ".credentials.json" }] };

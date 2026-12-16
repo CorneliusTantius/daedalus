@@ -8,6 +8,7 @@ import { DATA } from "./core/paths.js";
 import { setEngineResolver } from "./core/chats.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
+import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import type { Engine } from "./engines/types.js";
 
@@ -139,5 +140,20 @@ rmSync(join(p1.cwd, "web", "wip.txt"));
 assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
 assert.ok(!existsSync(join(p1.cwd, "web")));
 rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
+// auto-improve: bad or unchanged suggestions are dropped; only the web page approves; a stale prompt edit is refused
+const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
+const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");
+assert.deepEqual(found.map((x) => x.kind), ["memory", "prompt"]); // built-in skills cannot be overwritten
+writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: found }));
+assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {})).status, 400);
+assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {}, UI)).status, 200);
+assert.ok(readFileSync(join(DATA, "memory.md"), "utf8").includes("- Likes tabs"));
+const before = (await (await call("/api/settings")).json()).agents[0].systemPrompt;
+assert.equal((await call(`/api/improve/${found[1].id}/accept`, "POST", {}, UI)).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, "Be brief.");
+assert.equal((await call(`/api/improve/${found[1].id}/undo`, "POST", {}, UI)).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, before);
+writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: [{ ...found[1], before: "something older" }] }));
+assert.equal((await call(`/api/improve/${found[1].id}/accept`, "POST", {}, UI)).status, 400);
 console.log("smoke ok");
 srv.close(); process.exit(0);
