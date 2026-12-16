@@ -1,0 +1,34 @@
+# Daedalus
+
+A personal agent server with a web chat UI. Agents run on the Claude, Codex, Copilot, OpenCode or pi engine, with skills, connectors (MCP), shared memory, routines (scheduled runs) and a task board.
+
+## Start
+
+```sh
+npm install
+npm start
+```
+
+`npm start` builds the web UI, starts the server in the background on http://127.0.0.1:20100 and shows a menu: `T` Tailscale serve on/off, `H` hide (server keeps running), `Q` stop.
+
+For development, `npm run dev` rebuilds and reloads on changes. Check types with `npm run typecheck`.
+
+## Data
+
+Everything lives in `~/.daedalus`:
+
+- `config.json`: settings, including `port`, `host` and API keys
+- `daedalus.log`, `daedalus.pid`: server log and process id
+- `engines/<id>/`: each engine's own logins, sessions and settings
+- `data/`: chats, tasks, routines, memory, skills, OAuth tokens, task worktrees
+
+## Source layout
+
+- `src/cli.ts`: the `npm start` menu
+- `src/server.ts`: HTTP server and API
+- `src/smoke.ts`: smoke test (`HOME=$(mktemp -d) npx tsx src/smoke.ts`, so real data is untouched)
+- `src/core/`: chats, config, data paths
+- `src/engines/`: one adapter per engine; the contract is `types.ts`, the list is `registry.ts`
+- `src/features/`: memory, OAuth, routines, skills, tasks, worktrees
+
+The web UI is in `web/`, with its screens in `web/src/pages/`.
