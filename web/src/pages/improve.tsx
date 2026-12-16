@@ -29,7 +29,7 @@ export function ImprovePage() {
               <div class="inline">
                 <Switch checked={enabled} onChange={(v) => act(() => setImprove({ enabled: v }))} label="Review chats" />
                 <label class="maxrun">after
-                  <input type="number" min={1} max={500} value={after} aria-label="Tool calls before a chat is reviewed"
+                  <input type="number" min={0} max={500} value={after} aria-label="Tool calls before a chat is reviewed"
                     onChange={(e) => { const el = e.currentTarget; act(async () => { try { await setImprove({ after: Number(el.value) }); } catch (x) { el.value = String(improve.value.after); throw x; } }); }} />
                 tool calls</label>
               </div>
