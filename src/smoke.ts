@@ -1,3 +1,4 @@
+import "./smoke-home.js"; // keep first: the test must never touch the real ~/.daedalus
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
