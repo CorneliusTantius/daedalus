@@ -96,7 +96,9 @@ export const runTask = (id: string, moved = false) => {
 const conclude = (id: string) => {
   const t = loadTasks().find((x) => x.id === id), b = read();
   if (!t) return;
-  const kept = t.workdir && t.root ? cleanup(t.id, t.root, t.repos, t.branch ?? branchOf(t.id, t.title)) : [];
+  // any of its chats, not just the latest: an earlier stage may still be wrapping up in the same worktrees
+  const busy = t.chats.some((c) => getChat(c)?.running);
+  const kept = !t.workdir || !t.root ? [] : busy ? ["agent was still running, worktree kept"] : cleanup(t.id, t.root, t.repos, t.branch ?? branchOf(t.id, t.title));
   let chats = t.chats;
   if (b.deleteChats) chats = t.chats.filter((c) => deleteChat(c) === "busy"); // keep a chat that is still running
   update(id, { warn: kept.length ? kept.join("; ") : undefined, workdir: kept.length ? t.workdir : undefined, chats, chat: chats.includes(t.chat ?? "") ? t.chat : undefined, error: undefined });
