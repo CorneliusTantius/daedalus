@@ -188,6 +188,7 @@ export async function saveSkills(list: Skill[]) {
 
 export async function saveConnectors(list: Connector[]) {
   connectors.value = await api<Connector[]>('/connectors', 'PUT', { connectors: list });
+  oauthIds.value = await api<string[]>('/oauth'); // removed connectors are signed out
 }
 
 export async function saveSettings(s: Settings) {
