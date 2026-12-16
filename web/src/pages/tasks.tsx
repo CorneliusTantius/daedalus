@@ -3,6 +3,7 @@ import { LANES, addTask, boardSettings, chats, commentTask, getRepos, go, lanes,
 import { Icon } from '../icons';
 import { md } from '../md';
 import { toastError as fail } from '../toast';
+import { askConfirm } from '../confirm';
 
 const CONCLUDE = 'Approve this card? Its branch is merged into the repo (not pushed), then its worktrees and merged branch are removed.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
@@ -14,7 +15,7 @@ export function TasksPage() {
   const [over, setOver] = useState<Lane | ''>('');
   const [open, setOpen] = useState(false); // Concluded lane expanded
   const [edit, setEdit] = useState<Task | undefined>();
-  const move = (t: Task, lane: Lane) => { if (lane === 'concluded' && !confirm(asking(t))) return; updateTask(t.id, { lane }).catch(fail); };
+  const move = async (t: Task, lane: Lane) => { if (lane === 'concluded' && !(await askConfirm(asking(t)))) return; updateTask(t.id, { lane }).catch(fail); };
   const drop = (lane: Lane, e: DragEvent) => {
     e.preventDefault(); setOver('');
     const t = tasks.value.find((x) => x.id === e.dataTransfer?.getData('text/plain'));
@@ -76,7 +77,7 @@ function Card({ t, edit }: { t: Task; edit: () => void }) {
           {running ? <span class="work"><i />Working</span>
             : <>
               {t.error && <span class="cerr" title={t.error}>{t.error}</span>}
-              {t.chat && <button type="button" class="clink" onClick={() => { if (go('chat')) openChat(t.chat!); }}>Open chat</button>}
+              {t.chat && <button type="button" class="clink" onClick={async () => { if (await go('chat')) openChat(t.chat!); }}>Open chat</button>}
             </>}
           {t.agent && <span class="cagent">{settings.value.agents.find((a) => a.id === t.agent)?.name ?? t.agent}</span>}
         </div>
@@ -118,13 +119,13 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const who = (by: string) => (by === 'you' ? 'You' : settings.value.agents.find((a) => a.id === by)?.name ?? 'Agent');
   // every run of this card that still exists, oldest first
   const runs = live.chats.flatMap((id) => chats.value.find((c) => c.id === id) ?? []);
-  const save = () => {
+  const save = async () => {
     if (!title.trim()) return;
-    if (lane === 'concluded' && task.lane !== 'concluded' && !confirm(asking(task))) return;
+    if (lane === 'concluded' && task.lane !== 'concluded' && !(await askConfirm(asking(task)))) return;
     updateTask(task.id, { title: title.trim(), description, lane, agent, ...(locked ? {} : { repos: repos.filter((r) => found.repos.includes(r)) }) }).catch(fail);
     close();
   };
-  const remove = () => { if (!confirm('Delete this card?')) return; removeTask(task.id).catch(fail); close(); };
+  const remove = async () => { if (!(await askConfirm('Delete this card?', { danger: true }))) return; removeTask(task.id).catch(fail); close(); };
   const shown = locked ? task.repos : found.repos;
   const repoName = (r: string) => (r === '.' ? 'Workspace' : r);
   return (
@@ -194,7 +195,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
               <span>{new Date(task.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
             </div>
             {runs.length > 0 && <div class="ichats">
-              {runs.map((c) => <button class="btn" type="button" onClick={() => { close(); if (go('chat')) openChat(c.id); }}>Open {c.agent.name || 'agent'} chat</button>)}
+              {runs.map((c) => <button class="btn" type="button" onClick={async () => { close(); if (await go('chat')) openChat(c.id); }}>Open {c.agent.name || 'agent'} chat</button>)}
             </div>}
             {live.chat && <div class="inline">
               <button class="btn" type="button" disabled={running} onClick={() => { runTaskNow(task.id).catch(fail); close(); }}>Run again</button>

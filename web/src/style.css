@@ -44,6 +44,12 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;width:10
 .ico.send.stop{background:var(--err);color:#fff}
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--r2);padding:1.5rem;width:min(30rem,92vw);box-shadow:0 20px 60px #000a,0 0 40px color-mix(in srgb,var(--acc) 7%,transparent)}
 dialog::backdrop{background:#000b}
+/* yes/no question: the padding sits on the form, so a click that hits the dialog itself is a click outside */
+dialog.confirm{padding:0;width:min(26rem,92vw)}
+dialog.confirm form{padding:1.5rem}
+dialog.confirm p{margin:0;overflow-wrap:anywhere}
+dialog.confirm .btn{min-width:5rem}
+dialog.confirm .btn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 :is(dialog,.page) h2{margin:0 0 1rem;font-size:1.15rem}
 .row{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--line)}
 :is(dialog,.page) label{display:block;margin:.8rem 0 .3rem;color:var(--mute);font-size:.85rem}

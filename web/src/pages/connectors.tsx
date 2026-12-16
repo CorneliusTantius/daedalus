@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type Connector } from '../state';
+import { askConfirm } from '../confirm';
 import { KV } from '../kv';
 import { toastError } from '../toast';
 import { Field, ListPage, Sec, Switch } from '../ui';
@@ -31,8 +32,8 @@ export function ConnectorsPage() {
     const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: 'New connector', enabled: true, type: 'stdio', command: '', args: '', env: [], url: '', headers: [] };
     setRows([...rows, r]); setSel(r.key);
   };
-  const del = () => {
-    if (!cur || !confirm(`Delete connector "${cur.name || cur.id}"?`)) return;
+  const del = async () => {
+    if (!cur || !(await askConfirm(`Delete connector "${cur.name || cur.id}"?`, { danger: true }))) return;
     const left = rows.filter((r) => r.key !== sel); setRows(left); setSel(left[0]?.key ?? '');
   };
   const dirty = JSON.stringify(rows.map((r) => ({ ...r, key: '' }))) !== JSON.stringify(connectors.value.map((c) => ({ ...toRow(c), key: '' })));

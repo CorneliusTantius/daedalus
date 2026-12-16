@@ -16,6 +16,7 @@ import {
 } from './state';
 import { toast, toastError } from './toast';
 import { Toaster } from './toaster';
+import { askConfirm, pendingAsk, type Ask } from './confirm';
 
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
@@ -40,7 +41,7 @@ function Sidebar() {
           }}
           onBlur={() => setEditing(null)} />
       ) : (
-        <button class="item" type="button" aria-current={c.id === chatId.value} onClick={() => { if (go('chat')) { drawer.value = false; openChat(c.id); } }}>
+        <button class="item" type="button" aria-current={c.id === chatId.value} onClick={async () => { if (await go('chat')) { drawer.value = false; openChat(c.id); } }}>
           {c.running && <span class="dot" role="img" aria-label="running" />}
           <span class="t">{c.title || 'Untitled'}</span>
           <span class="hint">{ago(c.updatedAt)}</span>
@@ -48,7 +49,7 @@ function Sidebar() {
       )}
       <button class="ico" type="button" aria-label="Rename" title="Rename" onClick={() => setEditing(c.id)}><Icon n="pencil" /></button>
       <button class="ico" type="button" aria-label="Delete" title="Delete" onClick={async () => {
-        if (!confirm(`Delete "${c.title || 'Untitled'}"?`)) return;
+        if (!(await askConfirm(`Delete "${c.title || 'Untitled'}"?`, { danger: true }))) return;
         const err = await deleteChat(c.id);
         if (err) toast(err, 'err');
       }}><Icon n="trash" /></button>
@@ -58,25 +59,25 @@ function Sidebar() {
   return (
     <aside class={drawer.value ? 'side open' : 'side'} aria-label="Chats">
       <nav class="feat" aria-label="Features">
-        <button class={view.value === 'agents' ? 'item on' : 'item'} type="button" onClick={() => { if (go('agents')) drawer.value = false; }}>
+        <button class={view.value === 'agents' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('agents')) drawer.value = false; }}>
           <span class="t"><Icon n="bot" />Agents</span><span class="count">{agents.length}</span>
         </button>
-        <button class={view.value === 'connectors' ? 'item on' : 'item'} type="button" onClick={() => { if (go('connectors')) drawer.value = false; }}>
+        <button class={view.value === 'connectors' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('connectors')) drawer.value = false; }}>
           <span class="t"><Icon n="plug" />Connectors</span>{nConn > 0 && <span class="count">{nConn}</span>}
         </button>
-        <button class={view.value === 'skills' ? 'item on' : 'item'} type="button" onClick={() => { if (go('skills')) drawer.value = false; }}>
+        <button class={view.value === 'skills' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('skills')) drawer.value = false; }}>
           <span class="t"><Icon n="note" />Skills</span>{nSkill > 0 && <span class="count">{nSkill}</span>}
         </button>
-        <button class={view.value === 'routines' ? 'item on' : 'item'} type="button" onClick={() => { if (go('routines')) drawer.value = false; }}>
+        <button class={view.value === 'routines' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('routines')) drawer.value = false; }}>
           <span class="t"><Icon n="clock" />Routines</span>{nRout > 0 && <span class="count">{nRout}</span>}
         </button>
-        <button class={view.value === 'tasks' ? 'item on' : 'item'} type="button" onClick={() => { if (go('tasks')) drawer.value = false; }}>
+        <button class={view.value === 'tasks' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('tasks')) drawer.value = false; }}>
           <span class="t"><Icon n="kanban" />Tasks</span>
         </button>
-        <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={() => { if (go('memory')) drawer.value = false; }}>
+        <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('memory')) drawer.value = false; }}>
           <span class="t"><Icon n="book" />Memory</span>
         </button>
-        <button class={view.value === 'improve' ? 'item on' : 'item'} type="button" onClick={() => { if (go('improve')) drawer.value = false; }}>
+        <button class={view.value === 'improve' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('improve')) drawer.value = false; }}>
           <span class="t"><Icon n="refresh" />Improve</span>{improve.value.pending.length > 0 && <span class="count">{improve.value.pending.length}</span>}
         </button>
       </nav>
@@ -90,7 +91,7 @@ function Sidebar() {
                   <Icon n="chevron" /><span class="gname">{g.name}</span><span class="count">{g.list.length}</span>
                 </button>
                 {g.id && <button class="ico" type="button" aria-label={`New chat with ${g.name}`} title={`New chat with ${g.name}`}
-                  onClick={() => { if (go('chat')) { drawer.value = false; newChat(g.id); } }}><Icon n="plus" /></button>}
+                  onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(g.id); } }}><Icon n="plus" /></button>}
               </div>
               {open && (list.length ? <ul>{list.map(row)}</ul> : <div class="hint none">No chats yet</div>)}
             </section>
@@ -297,6 +298,25 @@ function SettingsModal() {
   );
 }
 
+// Escape, No and a click outside all leave returnValue other than 'yes'. Closing natively puts focus back where it was.
+function ConfirmDialog({ ask }: { ask: Ask }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current!.showModal(); }, []);
+  return (
+    <dialog ref={ref} class="confirm" aria-labelledby="confirmT" aria-describedby="confirmM" onClose={(e) => ask.done(e.currentTarget.returnValue === 'yes')}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.close(); } }}>
+      <form method="dialog">
+        <h2 id="confirmT">{ask.title}</h2>
+        <p id="confirmM">{ask.message}</p>
+        <div class="row">
+          <button class="btn" value="no" autofocus={ask.danger}>No</button>
+          <button class={ask.danger ? 'btn danger' : 'btn primary'} value="yes" autofocus={!ask.danger}>{ask.okLabel}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 export function App() {
   useEffect(() => { init(); }, []);
   return (
@@ -321,6 +341,7 @@ export function App() {
       </div>
       <SettingsModal />
       <Toaster />
+      {pendingAsk.value && <ConfirmDialog key={pendingAsk.value.id} ask={pendingAsk.value} />}
     </>
   );
 }

@@ -15,6 +15,7 @@ import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./engines/claude-login.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
+import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import type { Engine } from "./engines/types.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
@@ -357,5 +358,13 @@ assert.deepEqual(shown(), ["broke"]);
 mock.timers.tick(2000);
 assert.deepEqual(shown(), []);
 mock.timers.reset();
+// the web page's confirm dialog: each question is answered exactly once, and a newer one says No to the older
+const older = askConfirm("one?"), newer = askConfirm("two?", { danger: true });
+assert.equal(await Promise.race([older, "unanswered"]), false);
+assert.equal(pendingAsk.value?.message, "two?");
+assert.equal(pendingAsk.value?.danger, true);
+pendingAsk.value?.done(true);
+assert.equal(await newer, true);
+assert.equal(pendingAsk.value, null);
 console.log("smoke ok");
 srv.close(); process.exit(0);

@@ -7,6 +7,7 @@ import {
   type CatalogEntry, type EndpointBody, type Engine,
 } from '../state';
 import { toastError } from '../toast';
+import { askConfirm } from '../confirm';
 
 export type EpDraft = { name: string; baseUrl: string; apiKey: string; hasKey: boolean; api: string; headers: [string, string][]; models: string };
 export type Draft = { env: [string, string][]; endpoints: EpDraft[] };
@@ -141,7 +142,7 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
       <Sec title="Authentication">
         {account && keyInfo && (
           <div class="seg" role="group" aria-label="Sign-in method">
-            <button type="button" class={mode === 'account' ? 'btn on' : 'btn'} aria-pressed={mode === 'account'} onClick={() => { if (mode === 'account') return; if (!p.hasKey || confirm('Switching to the account removes the saved API key. Continue?')) { setMode('account'); if (p.hasKey) keyAct(''); } }}>Account</button>
+            <button type="button" class={mode === 'account' ? 'btn on' : 'btn'} aria-pressed={mode === 'account'} onClick={async () => { if (mode === 'account') return; if (!p.hasKey || await askConfirm('Switching to the account removes the saved API key. Continue?', { danger: true })) { setMode('account'); if (p.hasKey) keyAct(''); } }}>Account</button>
             <button type="button" class={mode === 'key' ? 'btn on' : 'btn'} aria-pressed={mode === 'key'} onClick={() => setMode('key')}>API key</button>
           </div>
         )}
@@ -149,7 +150,7 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
           <div class="method">
             <div class="mhead"><b>{account}</b><span class={signedIn ? 'chip ok' : 'chip'}>{signedIn ? (loggedIn ? 'Signed in' : 'Imported') : 'Not signed in'}</span></div>
             {p.login && !url && (loggedIn ? (
-              <div class="inline"><button class="btn" type="button" onClick={() => confirm(`Log out of ${p.label}?`) && run(async () => { await logoutEngine(p.id); setOk(false); })}>Log out</button></div>
+              <div class="inline"><button class="btn" type="button" onClick={async () => { if (await askConfirm(`Log out of ${p.label}?`, { danger: true })) run(async () => { await logoutEngine(p.id); setOk(false); }); }}>Log out</button></div>
             ) : (
               <div class="inline"><button class="btn" type="button" onClick={() => run(async () => { setOk(false); { const r = await startLogin(p.id); setUrl(r.url); setDcode(r.code ?? ''); } })}>Sign in with {account}</button></div>
             ))}

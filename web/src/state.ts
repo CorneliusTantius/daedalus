@@ -1,5 +1,6 @@
 import { signal, computed } from '@preact/signals';
 import { toastError } from './toast';
+import { askConfirm } from './confirm';
 
 export type ChatEvent =
   | { type: 'user'; text: string }
@@ -49,8 +50,9 @@ export const lanes = signal<Record<Lane, boolean>>({ todo: false, ready: false, 
 export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines' | 'tasks' | 'improve';
 export const view = signal<View>('chat');
 export const guard = { dirty: false };
-export function go(v: View) {
-  if (guard.dirty && !confirm('Discard unsaved changes?')) return false;
+export async function go(v: View) {
+  // nothing to ask: switch in this same tick, without an await in between
+  if (guard.dirty && !(await askConfirm('Discard unsaved changes?'))) return false;
   guard.dirty = false; view.value = v;
   return true;
 }
