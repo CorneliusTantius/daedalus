@@ -173,7 +173,7 @@ export const patchTask = (id: string, x: any, fromUi = false) => {
   // conclude only when nothing is still writing; the merge comes first so a failed one leaves the card where it was
   if (l === "concluded" && l !== cur.lane && cur.workdir && cur.root && !cur.chats.some((c) => getChat(c)?.running))
     merge(cur.id, cur.root, cur.repos, cur.branch ?? branchOf(cur.id, cur.title));
-  const next: Task = { ...cur, agent: a, lane: l, ...(l !== cur.lane && l !== "done" && l !== "concluded" && { told: undefined }), ...(x?.title !== undefined && { title: title(x.title) }), ...(x?.description !== undefined && { description: desc(x.description) }), ...(x?.repos !== undefined && { repos: repos(x.repos, a) }) };
+  const next: Task = { ...cur, agent: a, lane: l, ...(l !== cur.lane && l !== "done" && l !== "concluded" && { told: undefined }), ...(l !== cur.lane && cur.error?.startsWith(FAILED) && { error: undefined }), ...(x?.title !== undefined && { title: title(x.title) }), ...(x?.description !== undefined && { description: desc(x.description) }), ...(x?.repos !== undefined && { repos: repos(x.repos, a) }) };
   write(next.lane === cur.lane ? list.map((t) => (t.id === id ? next : t)) : [...list.filter((t) => t.id !== id), next]);
   if (next.lane !== cur.lane) {
     if (next.lane === "concluded") conclude(id);

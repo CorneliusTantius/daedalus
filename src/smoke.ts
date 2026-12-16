@@ -184,6 +184,13 @@ assert.equal((await cardOf()).error, "run failed: sign-in expired");
 await call(`/api/chats/${bad.chat}/messages`, "POST", { prompt: "again" });
 await waitIdle(bad.chat);
 assert.equal((await cardOf()).error, undefined);
+// so does moving the card on by hand
+bad = await (await call(`/api/tasks/${bad.id}`, "DELETE"), await call("/api/tasks", "POST", { title: "boom" })).json();
+await call(`/api/tasks/${bad.id}/run`, "POST");
+await waitIdle((await cardOf()).chat);
+assert.equal((await cardOf()).error, "run failed: sign-in expired");
+await call(`/api/tasks/${bad.id}`, "PATCH", { lane: "done" });
+assert.equal((await cardOf()).error, undefined);
 await call(`/api/tasks/${bad.id}`, "DELETE");
 
 // comments: agents sign their own, only the web page speaks as "you", and the next agent is handed them
