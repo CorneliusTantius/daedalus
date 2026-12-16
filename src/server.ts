@@ -207,7 +207,11 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/connectors" && m === "GET") return json(res, 200, loadConnectors());
   if (p === "/api/connectors" && m === "PUT") {
     const b = await readBody(req);
-    try { return json(res, 200, saveConnectors(b.connectors)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    const before = loadConnectors();
+    let next;
+    try { next = saveConnectors(b.connectors); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    for (const c of before) if (!next.some((n) => n.id === c.id)) signOut(c.id); // a removed connector takes its tokens with it
+    return json(res, 200, next);
   }
   if (p === "/api/agents" && m === "POST") { // create only: lets an agent add a profile without touching the others
     const b = await readBody(req), cur = loadSettings();

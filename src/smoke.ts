@@ -168,5 +168,15 @@ assert.equal((await call(`/api/improve/${found[1].id}/undo`, "POST", {}, UI)).st
 assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, before);
 writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: [{ ...found[1], before: "something older" }] }));
 assert.equal((await call(`/api/improve/${found[1].id}/accept`, "POST", {}, UI)).status, 400);
+
+// deleting a connector drops its OAuth entry; the ones that stay keep theirs
+const conn = (cid: string) => ({ id: cid, name: cid, enabled: true, type: "http", url: "https://example.com/mcp" });
+const entry = { tokenUrl: "https://example.com/token", redirect: "r", clientId: "c", tokens: { access: "a" } };
+assert.equal((await call("/api/connectors", "PUT", { connectors: [conn("gone"), conn("kept")] })).status, 200);
+writeFileSync(join(DATA, "oauth.json"), JSON.stringify({ gone: entry, kept: entry }));
+assert.equal((await call("/api/connectors", "PUT", { connectors: [{ ...conn("kept"), url: "bad" }] })).status, 400);
+assert.deepEqual(await (await call("/api/oauth")).json(), ["gone", "kept"]); // a rejected save signs nothing out
+assert.equal((await call("/api/connectors", "PUT", { connectors: [conn("kept")] })).status, 200);
+assert.deepEqual(JSON.parse(readFileSync(join(DATA, "oauth.json"), "utf8")), { kept: entry });
 console.log("smoke ok");
 srv.close(); process.exit(0);
