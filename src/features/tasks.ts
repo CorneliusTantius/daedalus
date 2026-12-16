@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../core/config.js";
 import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
-import { DATA } from "../core/paths.js";
+import { DATA, dataDir } from "../core/paths.js";
 import { branchOf, cleanup, listRepos, prepare } from "./worktrees.js";
 
 // The task board: ~/.daedalus/data/tasks.json. A lane's order is the task list's order; moving a task puts it last in its new lane.
@@ -25,7 +25,7 @@ const DEFAULT_MAX = 5;
 // agents hand a card back and forth on their own; this stops a pair that never agrees
 const MAX_AGENT_RUNS = 8;
 
-const file = () => join(DATA, "tasks.json");
+const file = () => (dataDir("."), join(DATA, "tasks.json"));
 const read = (): Board => {
   const lanes = Object.fromEntries(LANES.map((l) => [l, false])) as Lanes;
   try {
