@@ -239,6 +239,43 @@ const gone = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "conclude
 assert.ok(!gone.warn && !gone.workdir && !existsSync(busy.workdir));
 await call(`/api/tasks/${t5.id}`, "DELETE");
 rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
+// approving merges the card's branch; a conflict refuses and leaves both the card and the repo as they were
+const ws2 = mkdtempSync(join(tmpdir(), "dmg-"));
+mkdirSync(join(ws2, "web"));
+const web = join(ws2, "web"), commit = "git add -A && git commit -qm x";
+sh(web, `git init -q -b main && git config user.email a@b && git config user.name t && echo base > f && ${commit}`);
+await call("/api/settings", "PUT", { cwd: ws2 });
+const made = async (title: string) => {
+  const t = await (await call("/api/tasks", "POST", { title, repos: ["web"] })).json();
+  const r = await (await call(`/api/tasks/${t.id}/run`, "POST")).json();
+  await waitIdle(r.chat);
+  return r;
+};
+const one = await made("one"), two = await made("two");
+sh(one.workdir, `echo one > f && ${commit}`);
+sh(two.workdir, `echo two > f && ${commit}`);
+assert.equal((await call(`/api/tasks/${one.id}`, "PATCH", { lane: "concluded" }, UI)).status, 200);
+assert.equal(readFileSync(join(web, "f"), "utf8"), "one\n");
+assert.equal((await call(`/api/tasks/${two.id}`, "PATCH", { lane: "concluded" }, UI)).status, 400);
+assert.equal((await (await call("/api/tasks")).json()).find((x: { id: string }) => x.id === two.id).lane, "todo");
+assert.equal(execSync("git status --porcelain", { cwd: web }).toString(), "");
+await call(`/api/tasks/${one.id}`, "DELETE");
+await call(`/api/tasks/${two.id}`, "DELETE");
+rmSync(ws2, { recursive: true, force: true });
+// the chat that asked for cards is told once none is still being worked
+const { id: boss } = await (await call("/api/chats", "POST", {})).json();
+const k1 = await (await call("/api/tasks", "POST", { title: "a", lane: "done", from: boss })).json();
+const k2 = await (await call("/api/tasks", "POST", { title: "b", lane: "review", from: boss })).json();
+const ran = async (id: string) => { const r = await (await call(`/api/tasks/${id}/run`, "POST")).json(); await waitIdle(r.chat); return r; };
+await ran(k1.id);
+assert.equal((await (await call(`/api/chats/${boss}`)).json()).events.length, 0); // b is still in review
+await call(`/api/tasks/${k2.id}`, "PATCH", { lane: "done" });
+await ran(k2.id);
+const heard = (await waitIdle(boss)).events.filter((e: { type: string; text?: string }) => e.type === "user");
+assert.ok(heard.length === 1 && heard[0].text.includes('"a": Done') && heard[0].text.includes('"b": Done'));
+await call(`/api/tasks/${k1.id}`, "DELETE");
+await call(`/api/tasks/${k2.id}`, "DELETE");
+
 // auto-improve: bad or unchanged suggestions are dropped; only the web page approves; a stale prompt edit is refused
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");

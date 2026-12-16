@@ -3,7 +3,7 @@ import { LANES, addTask, boardSettings, chats, commentTask, getRepos, go, lanes,
 import { Icon } from '../icons';
 import { md } from '../md';
 
-const CONCLUDE = 'Conclude this card? Its worktrees are removed (kept if they have uncommitted changes or the agent is still running) and merged task branches are deleted.';
+const CONCLUDE = 'Approve this card? Its branch is merged into the repo (not pushed), then its worktrees and merged branch are removed.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
 
 // Task board: drag a card to move it, click it to edit. Saves on every change.

@@ -39,7 +39,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         allowedTools: opts.noTools ? [] : ["Bash", ...(opts.connectors ?? []).map((c) => `mcp__${c.id}`)], // headless nobody can click approve: pre-approve every shell command and each connector's tools
         permissionMode: opts.noTools ? "default" : "acceptEdits",
         abortController,
-        env: childEnv(),
+        env: { ...childEnv(), DAEDALUS_CHAT: opts.chatId }, // lets a card remember which chat asked for it
         ...thinkingOptions(opts.thinking),
       },
     })) {

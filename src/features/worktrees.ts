@@ -38,6 +38,19 @@ export function prepare(id: string, title: string, root: string, repos: string[]
   return { cwd: repos.length === 1 ? dest(id, root, repos[0]) : folder(id), branch };
 }
 
+/** Merges the card's branch into whatever each repo has checked out; nothing is pushed. Throws, leaving that repo as it was, if it can't. */
+export function merge(id: string, root: string, repos: string[], branch: string) {
+  for (const r of repos) {
+    const d = dest(id, root, r), src = r === "." ? root : join(root, r);
+    if (existsSync(d) && git(d, "status", "--porcelain")) throw new Error(`${r}: the card's worktree has uncommitted changes`);
+    let ahead = "0";
+    try { ahead = git(src, "rev-list", "--count", `HEAD..${branch}`); } catch { /* no such branch: nothing to merge */ }
+    if (ahead === "0") continue;
+    try { git(src, "merge", "--no-edit", branch); }
+    catch { try { git(src, "merge", "--abort"); } catch { /* it never started */ } throw new Error(`${r}: could not merge ${branch} (conflicts or local changes). Move the card to Ready so the agent can update its branch.`); }
+  }
+}
+
 /** Removes the card's worktrees where that is safe. Returns what was kept and why; an empty list means all gone. */
 export function cleanup(id: string, root: string, repos: string[], branch: string): string[] {
   const kept: string[] = [];
