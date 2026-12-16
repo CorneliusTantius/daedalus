@@ -118,7 +118,7 @@ export function EnginePane({ p, d, setD, setErr }: { p: Engine; d: Draft; setD: 
   const [lerr, setLerr] = useState('');
   const loggedIn = !!p.login?.loggedIn;
   const { account, key: keyInfo } = p.auth;
-  const signedIn = loggedIn || p.import.imported;
+  const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the engine's own check wins
   const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); setErr(''); } catch (x) { setErr((x as Error).message); } };
   useEffect(() => { setUrl(''); setCode(''); setOk(false); setLerr(''); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
   useEffect(() => {

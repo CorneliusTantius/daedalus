@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DATA } from "./core/paths.js";
+import { DATA, engineDir } from "./core/paths.js";
 import { setEngineResolver } from "./core/chats.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
@@ -87,6 +87,19 @@ assert.equal((await call(`/api/chats/${id2}`, "DELETE")).status, 204);
 const provs = await (await call("/api/engines")).json();
 assert.ok(provs.every((x: { hasKey: boolean }) => typeof x.hasKey === "boolean"));
 assert.deepEqual((await (await call(`/api/engines/${provs[0].id}/models`)).json()).models.constructor, Array);
+// Claude shows signed in only while its credentials can still work, not just because the file exists
+const creds = join(engineDir("claude"), ".credentials.json");
+const claudeSignedIn = async (o?: object) => {
+  writeFileSync(creds, o ? JSON.stringify({ claudeAiOauth: o }) : "{}");
+  return (await (await call("/api/engines")).json()).find((x: { id: string }) => x.id === "claude").login.loggedIn;
+};
+const past = 1000, future = Date.now() + 3_600_000;
+assert.equal(await claudeSignedIn({ accessToken: "a", expiresAt: past, refreshToken: "r", refreshTokenExpiresAt: future }), true);
+assert.equal(await claudeSignedIn({ accessToken: "a", expiresAt: future }), true);
+assert.equal(await claudeSignedIn({ accessToken: "", expiresAt: 0, refreshToken: "", refreshTokenExpiresAt: future }), false); // what the CLI leaves after a refused refresh
+assert.equal(await claudeSignedIn({ accessToken: "a", expiresAt: past, refreshToken: "r", refreshTokenExpiresAt: past }), false);
+assert.equal(await claudeSignedIn(), false);
+rmSync(creds);
 // routines: validation, create-only, run opens a chat with the instruction, schedule math
 const agentId = (await (await call("/api/settings")).json()).defaultAgent;
 const rt = { id: "t1", name: "T", agent: agentId, prompt: "ping", schedule: { kind: "interval", minutes: 60 } };

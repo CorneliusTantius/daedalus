@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getEngineEnv } from "../core/config.js";
@@ -16,11 +16,20 @@ const bin = () => {
 };
 const credsFile = () => join(engineDir("claude"), ".credentials.json");
 
+// The file alone proves nothing: when a refresh is refused the CLI keeps it and blanks the tokens.
+const usable = () => {
+  try {
+    const o = JSON.parse(readFileSync(credsFile(), "utf8")).claudeAiOauth;
+    const live = (token?: string, expiresAt?: number) => !!token && (!expiresAt || expiresAt > Date.now());
+    return live(o.accessToken, o.expiresAt) || live(o.refreshToken, o.refreshTokenExpiresAt); // an expired access token is normal: it gets refreshed
+  } catch { return false; } // no file, unreadable, or no account login in it
+};
+
 let pending: { child: ChildProcess; exited: Promise<number | null>; out: string } | undefined;
 const cancel = () => { pending?.child.kill(); pending = undefined; };
 
 export const claudeLogin: LoginHandler = {
-  loggedIn: () => existsSync(credsFile()),
+  loggedIn: usable,
 
   async start() {
     cancel();
