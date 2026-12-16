@@ -17,6 +17,7 @@ import {
 import { toast, toastError } from './toast';
 import { splitChoices } from './choices';
 import { groupOpen } from './groups';
+import { byName, sortAgents } from './order';
 import { drawDiagrams } from './diagrams';
 import { Toaster } from './toaster';
 import { askConfirm, pendingAsk, type Ask } from './confirm';
@@ -29,9 +30,10 @@ function Sidebar() {
   const agents = settings.value.agents;
   const known = new Set(agents.map((a) => a.id));
   // One group per agent (with its own "new chat"); chats of a deleted agent stay under its old name.
-  const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = agents.map((a) => ({ key: a.id, id: a.id, name: a.name, list: chats.value.filter((c) => c.agent?.id === a.id) }));
-  for (const c of chats.value.filter((c) => !known.has(c.agent?.id))) {
-    const name = c.agent?.name || 'Other';
+  const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = sortAgents(agents, settings.value.defaultAgent).map((a) => ({ key: a.id, id: a.id, name: a.name, list: chats.value.filter((c) => c.agent?.id === a.id) }));
+  const orphanName = (c: ChatInfo) => c.agent?.name || 'Other';
+  for (const c of chats.value.filter((c) => !known.has(c.agent?.id)).sort((a, b) => byName(orphanName(a), orphanName(b)))) {
+    const name = orphanName(c);
     const g = groups.find((x) => !x.id && x.name === name);
     if (g) g.list.push(c); else groups.push({ key: 'x:' + name, name, list: [c] });
   }

@@ -18,6 +18,7 @@ import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
 import { groupOpen } from "../web/src/groups.js";
+import { sortAgents } from "../web/src/order.js";
 import type { Engine } from "./engines/types.js";
 import { selectKey } from "../web/src/select.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
@@ -395,6 +396,10 @@ assert.deepEqual(splitChoices("Which?\n```choices\n- Yes\n2. Not now\n\n```\n"),
 assert.deepEqual(splitChoices("```choices\nstill typing").choices, []);
 const long = "```choices\n" + "x".repeat(201) + "\n```";
 assert.deepEqual(splitChoices(long), { body: long, choices: [] });
+// agent lists: default first, then by display name (id when unnamed), ignoring case; the stored array is untouched
+const stored = [{ id: "z", name: "beta" }, { id: "a", name: "Gamma" }, { id: "daedalus", name: "Zed" }, { id: "c", name: "" }, { id: "y", name: "Alpha" }];
+assert.deepEqual(sortAgents(stored, "daedalus").map((a) => a.id), ["daedalus", "y", "z", "c", "a"]);
+assert.deepEqual(stored.map((a) => a.id), ["z", "a", "daedalus", "c", "y"]);
 // Select keyboard: arrows move within the list, Enter picks, Escape closes without picking
 const shut = { open: false, active: 0 };
 assert.deepEqual(selectKey("ArrowDown", shut, 3, 1), { open: true, active: 1 }); // opens on the current value
