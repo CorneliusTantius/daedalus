@@ -112,7 +112,24 @@ await call("/api/lanes/review", "PUT", { run: false });
 assert.equal((await (await call("/api/tasks-settings")).json()).max, 5);
 assert.equal((await call("/api/tasks-settings", "PUT", { max: 0 })).status, 400);
 assert.equal((await (await call("/api/tasks-settings", "PUT", { max: 2 })).json()).max, 2);
+await call("/api/tasks-settings", "PUT", { max: 1 });
+// handing its own card on does not count against the limit, and agents cannot bounce a card forever
+await call("/api/lanes/review", "PUT", { run: true });
+await call("/api/lanes/ready", "PUT", { run: true });
+let hop = await (await call("/api/tasks", "POST", { title: "slow", lane: "ready" })).json();
+hop = await (await call(`/api/tasks/${hop.id}`, "PATCH", { lane: "review" })).json();
+assert.ok(!hop.error && hop.chats.length === 2);
+for (const c of hop.chats) { await call(`/api/chats/${c}/stop`, "POST"); await waitIdle(c); }
 await call("/api/tasks-settings", "PUT", { max: 5 });
+for (let i = 0; i < 8; i++) {
+  hop = await (await call(`/api/tasks/${hop.id}`, "PATCH", { lane: i % 2 ? "review" : "ready" })).json();
+  await call(`/api/chats/${hop.chat}/stop`, "POST"); await waitIdle(hop.chat);
+}
+assert.equal(hop.chats.length, 8);
+assert.ok(hop.error.includes("stopped after 8"));
+await call(`/api/tasks/${hop.id}`, "DELETE");
+await call("/api/lanes/review", "PUT", { run: false });
+await call("/api/lanes/ready", "PUT", { run: false });
 
 // Concluded: only from the web page; Concluded cannot be triggered
 const UI = { ...H, "x-daedalus-ui": "1" };

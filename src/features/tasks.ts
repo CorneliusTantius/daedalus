@@ -21,6 +21,8 @@ export interface Task {
 type Lanes = Record<Lane, boolean>;
 interface Board { lanes: Lanes; tasks: Task[]; maxRunning: number; deleteChats: boolean }
 const DEFAULT_MAX = 5;
+// agents hand a card back and forth on their own; this stops a pair that never agrees
+const MAX_AGENT_RUNS = 8;
 
 const file = () => join(DATA, "tasks.json");
 const read = (): Board => {
@@ -77,7 +79,8 @@ export const runTask = (id: string, moved = false) => {
   try {
     // agents can create and move cards too, so cap what a chain of triggers can start at once
     const max = read().maxRunning;
-    if (loadTasks().filter(running).length >= max) throw new Error(`${max} task agents are already running; use Run again later`);
+    // the card's own last run is only wrapping up, so it does not take a slot
+    if (loadTasks().filter((x) => x.id !== id && running(x)).length >= max) throw new Error(`${max} task agents are already running; use Run again later`);
     let cwd: string | undefined;
     if (t.repos.length) {
       const root = t.root ?? agentCwd(t.agent || undefined), p = prepare(t.id, t.title, root, t.repos);
@@ -123,7 +126,10 @@ export const patchTask = (id: string, x: any, fromUi = false) => {
   write(next.lane === cur.lane ? list.map((t) => (t.id === id ? next : t)) : [...list.filter((t) => t.id !== id), next]);
   if (next.lane !== cur.lane) {
     if (next.lane === "concluded") conclude(id);
-    else if (read().lanes[next.lane]) runTask(id, true);
+    else if (read().lanes[next.lane]) {
+      if (!fromUi && next.chats.length >= MAX_AGENT_RUNS) update(id, { error: `stopped after ${MAX_AGENT_RUNS} agent runs; use Run to continue` });
+      else runTask(id, true);
+    }
   }
   return loadTasks().find((t) => t.id === id)!;
 };
