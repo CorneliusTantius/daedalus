@@ -101,7 +101,7 @@ function Sidebar() {
 }
 
 function Header() {
-  const st = chatId.value ? conn.value : '';
+  const st = chatId.value && conn.value !== 'open' ? conn.value : '';
   return (
     <header>
       <button class="btn burger" type="button" aria-label="Chats" onClick={() => (drawer.value = !drawer.value)}><Icon n="menu" /></button>

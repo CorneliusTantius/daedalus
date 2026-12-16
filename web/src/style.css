@@ -169,7 +169,6 @@ dialog.settings>form{max-height:100dvh}
 
 header h1:has(+.status){margin-right:0}
 header .status{margin-right:auto;width:.5rem;height:.5rem;border-radius:2px;background:var(--mute)}
-header .status.open{background:var(--ok);box-shadow:var(--glow2)}
 header .status.connecting{background:var(--warn)}
 header .status.disconnected{background:var(--err)}
 
