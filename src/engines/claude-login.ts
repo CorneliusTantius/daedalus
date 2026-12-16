@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readdirSync, readlinkSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getEngineEnv } from "../core/config.js";
 import { engineDir } from "../core/paths.js";
@@ -15,6 +15,10 @@ const bin = () => {
   return join(scope, d, "claude");
 };
 const credsFile = () => join(engineDir("claude"), ".credentials.json");
+const linked = () => !!lstatSync(credsFile(), { throwIfNoEntry: false })?.isSymbolicLink();
+// An imported login is a link to the user's own file. A copy can't work: renewing replaces the refresh token, which signs the
+// other one out. This makes Claude Code read, renew and lock the login in the user's folder; settings and sessions stay in ours.
+export const sharedLoginEnv = (): Record<string, string> => (linked() ? { CLAUDE_SECURESTORAGE_CONFIG_DIR: dirname(readlinkSync(credsFile())) } : {});
 
 let pending: { child: ChildProcess; exited: Promise<number | null>; out: string } | undefined;
 const cancel = () => { pending?.child.kill(); pending = undefined; };
@@ -24,6 +28,7 @@ export const claudeLogin: LoginHandler = {
 
   async start() {
     cancel();
+    if (linked()) rmSync(credsFile()); // a new sign-in is Daedalus's own, never written into the user's file
     const child = spawn(bin(), ["auth", "login", "--claudeai"], {
       // BROWSER=true: don't pop a browser on the server; the UI shows the link instead.
       env: { ...process.env, ...getEngineEnv("claude"), CLAUDE_CONFIG_DIR: engineDir("claude"), BROWSER: "true" },
