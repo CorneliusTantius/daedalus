@@ -26,7 +26,7 @@ Everything lives in `~/.daedalus`:
 
 - `src/cli.ts`: the `npm start` menu
 - `src/server.ts`: HTTP server and API
-- `src/smoke.ts`: smoke test (`HOME=$(mktemp -d) npx tsx src/smoke.ts`, so real data is untouched)
+- `src/smoke.ts`: smoke test (`npx tsx src/smoke.ts`; it makes its own temp HOME, so real data is untouched)
 - `src/core/`: chats, config, data paths
 - `src/engines/`: one adapter per engine; the contract is `types.ts`, the list is `registry.ts`
 - `src/features/`: memory, OAuth, routines, skills, tasks, worktrees
