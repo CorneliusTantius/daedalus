@@ -6,7 +6,7 @@ import { toastError as fail } from '../toast';
 import { askConfirm } from '../confirm';
 import { Select } from '../ui';
 
-const CONCLUDE = 'Approve this card? Its branch is merged into the repo (not pushed), then its worktrees and merged branch are removed.';
+const CONCLUDE = 'Approve this card? Its worktrees are removed. Nothing is merged or pushed, and a branch that is not pushed is kept.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
 
 // Task board: drag a card to move it, click it to edit. Saves on every change.

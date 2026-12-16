@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { loadConfig } from "../core/config.js";
 import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
 import { DATA, dataDir } from "../core/paths.js";
-import { branchOf, cleanup, listRepos, merge, prepare } from "./worktrees.js";
+import { branchOf, cleanup, listRepos, prepare } from "./worktrees.js";
 
 // The task board: ~/.daedalus/data/tasks.json. A lane's order is the task list's order; moving a task puts it last in its new lane.
 // A lane can be "triggered": a card entering it (added, moved, or dragged) starts a new chat with the card's agent.
-// "concluded" is the approved lane: entering it merges the card's branch, cleans up the card's worktrees (and optionally its chats) and can only be done from the web page.
+// "concluded" is the approved lane: entering it cleans up the card's worktrees (and optionally its chats) and can only be done from the web page.
 export const LANES = ["todo", "ready", "progress", "review", "done", "concluded"] as const;
 export type Lane = (typeof LANES)[number];
 const LABEL: Record<Lane, string> = { todo: "To do", ready: "Ready", progress: "In progress", review: "Review", done: "Done", concluded: "Concluded" };
@@ -97,16 +97,17 @@ export const runTask = (id: string, moved = false) => {
     const max = read().maxRunning;
     // the card's own last run is only wrapping up, so it does not take a slot
     if (loadTasks().filter((x) => x.id !== id && running(x)).length >= max) throw new Error(`${max} task agents are already running; use Run again later`);
-    let cwd: string | undefined;
+    let cwd: string | undefined, delivery = "";
     if (t.repos.length) {
       const root = t.root ?? agentCwd(t.agent || undefined), p = prepare(t.id, t.title, root, t.repos);
       cwd = p.cwd;
       update(id, { root, workdir: p.cwd, branch: p.branch });
+      delivery = `\n\nYou are on branch ${p.branch}, started from the latest remote code. Commit your work there. Push, open pull requests or merge only as the card asks. If the card is reviewed, the reviewer does that once it passes. Approving the card does none of it.`;
     }
     const chat = newAgentChat(t.agent || undefined, cwd);
     renameChat(chat, taskKey(t.id));
     const notes = t.comments.slice(-20).map((c) => `${c.by}: ${c.text}`).join("\n\n");
-    const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}${notes ? `\n\nComments so far:\n${notes}` : ""}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. ${t.agent ? ` Your agent id is "${t.agent}".` : ""} The task-board skill shows how to update and comment on it.)`);
+    const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}${notes ? `\n\nComments so far:\n${notes}` : ""}${delivery}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. ${t.agent ? ` Your agent id is "${t.agent}".` : ""} The task-board skill shows how to update and comment on it.)`);
     if (err) throw new Error(err);
     update(id, { chat, chats: [...new Set([...loadTasks().find((x) => x.id === id)!.chats, chat])], error: undefined, told: undefined }); // a new run is news again
   } catch (e) { update(id, { error: (e as Error).message }); }
@@ -170,9 +171,6 @@ export const patchTask = (id: string, x: any, fromUi = false) => {
   const a = x?.agent !== undefined ? agent(x.agent) : cur.agent, l = x?.lane !== undefined ? lane(x.lane) : cur.lane;
   if (l !== cur.lane) approve(l, fromUi);
   if (x?.repos !== undefined && cur.workdir) throw new Error("this card already has worktrees; its repos can no longer change");
-  // conclude only when nothing is still writing; the merge comes first so a failed one leaves the card where it was
-  if (l === "concluded" && l !== cur.lane && cur.workdir && cur.root && !cur.chats.some((c) => getChat(c)?.running))
-    merge(cur.id, cur.root, cur.repos, cur.branch ?? branchOf(cur.id, cur.title));
   const next: Task = { ...cur, agent: a, lane: l, ...(l !== cur.lane && l !== "done" && l !== "concluded" && { told: undefined }), ...(l !== cur.lane && cur.error?.startsWith(FAILED) && { error: undefined }), ...(x?.title !== undefined && { title: title(x.title) }), ...(x?.description !== undefined && { description: desc(x.description) }), ...(x?.repos !== undefined && { repos: repos(x.repos, a) }) };
   write(next.lane === cur.lane ? list.map((t) => (t.id === id ? next : t)) : [...list.filter((t) => t.id !== id), next]);
   if (next.lane !== cur.lane) {

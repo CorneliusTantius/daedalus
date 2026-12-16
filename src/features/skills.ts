@@ -67,6 +67,8 @@ The task board is one list of cards, each in a lane. Use HTTP calls to this app:
 - Comment on a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks/<id>/comments -H 'content-type: application/json' -d '{"by":"<your agent id>","text":"What I did..."}'\`. Report results, review notes and questions as comments. Do not append them to the description: that is the task itself.
 - When working or reviewing a card, check with what the repo and this machine already have. Do not download browsers or other large tools; say what you could not check instead. Stop any server you started before you finish.
 
+Card branches start from the latest remote code, and approving a card only removes its worktrees: nothing is merged or pushed. So end the description with what to do with the result, as the user asked: leave it committed, push the branch, open pull requests (name each target branch), or merge to main and push. If they did not say, leave it out.
+
 Some lanes are triggered: a card that enters one starts a new chat with the card's agent and sends it the card. So moving or creating a card in a triggered lane hands the work to that agent. Do it on purpose, and write the title and description as complete instructions, because that agent starts with nothing else. Put the details the next agent needs in the description. When your own task came from a card, move it on (for example to review or done) when you finish.
 `,
 });

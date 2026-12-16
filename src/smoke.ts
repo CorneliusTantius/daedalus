@@ -225,7 +225,7 @@ assert.equal((await call(`/api/tasks/${t4.id}`, "PATCH", { lane: "concluded" }, 
 assert.equal((await call(`/api/tasks/${t4.id}`, "DELETE")).status, 204);
 assert.equal((await call("/api/tasks", "POST", { title: "x", repos: ["nope"] })).status, 400);
 
-// worktrees: one per repo under a per-card folder; cleanup keeps dirty ones and unmerged branches
+// worktrees: one per repo under a per-card folder; cleanup keeps dirty ones and branches that are nowhere else
 const ws = mkdtempSync(join(tmpdir(), "dws-"));
 const sh = (cwd: string, c: string) => execSync(c, { cwd, stdio: "pipe" });
 for (const r of ["api", "web"]) { mkdirSync(join(ws, r)); sh(join(ws, r), "git init -q -b main && git -c user.email=a@b -c user.name=t commit -q --allow-empty -m init"); }
@@ -239,7 +239,7 @@ writeFileSync(join(p1.cwd, "web", "wip.txt"), "x");
 sh(join(p1.cwd, "api"), "git -c user.email=a@b -c user.name=t commit -q --allow-empty -m work");
 const kept = cleanup("abcd1234", ws, ["api", "web"], p1.branch);
 assert.equal(kept.length, 2);
-assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) => k.startsWith("api: branch") && k.includes("not merged")));
+assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) => k.startsWith("api: branch") && k.includes("not pushed or merged")));
 rmSync(join(p1.cwd, "web", "wip.txt"));
 assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
 assert.ok(!existsSync(join(p1.cwd, "web")));
@@ -258,11 +258,14 @@ const gone = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "conclude
 assert.ok(!gone.warn && !gone.workdir && !existsSync(busy.workdir));
 await call(`/api/tasks/${t5.id}`, "DELETE");
 rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
-// approving merges the card's branch; a conflict refuses and leaves both the card and the repo as they were
+// a card starts from the latest remote code; approving merges and pushes nothing, and drops the branch only once it is on a remote
 const ws2 = mkdtempSync(join(tmpdir(), "dmg-"));
-mkdirSync(join(ws2, "web"));
-const web = join(ws2, "web"), commit = "git add -A && git commit -qm x";
-sh(web, `git init -q -b main && git config user.email a@b && git config user.name t && echo base > f && ${commit}`);
+const web = join(ws2, "web"), other = join(ws2, ".other"), commit = "git add -A && git commit -qm x";
+const gitUser = "git config user.email a@b && git config user.name t";
+sh(ws2, "git init -q --bare -b main .origin && git clone -q .origin web 2>&1");
+sh(web, `${gitUser} && git checkout -qb main && echo base > f && ${commit} && git push -qu origin main`);
+sh(ws2, "git clone -q .origin .other");
+sh(other, `${gitUser} && echo newer > f && ${commit} && git push -q`);
 await call("/api/settings", "PUT", { cwd: ws2 });
 const made = async (title: string) => {
   const t = await (await call("/api/tasks", "POST", { title, repos: ["web"] })).json();
@@ -271,13 +274,15 @@ const made = async (title: string) => {
   return r;
 };
 const one = await made("one"), two = await made("two");
-sh(one.workdir, `echo one > f && ${commit}`);
+assert.equal(readFileSync(join(one.workdir, "f"), "utf8"), "newer\n");
+assert.equal(readFileSync(join(web, "f"), "utf8"), "base\n"); // the checkout itself is left alone
+sh(one.workdir, `echo one > f && ${commit} && git push -q origin HEAD`);
 sh(two.workdir, `echo two > f && ${commit}`);
-assert.equal((await call(`/api/tasks/${one.id}`, "PATCH", { lane: "concluded" }, UI)).status, 200);
-assert.equal(readFileSync(join(web, "f"), "utf8"), "one\n");
-assert.equal((await call(`/api/tasks/${two.id}`, "PATCH", { lane: "concluded" }, UI)).status, 400);
-assert.equal((await (await call("/api/tasks")).json()).find((x: { id: string }) => x.id === two.id).lane, "todo");
-assert.equal(execSync("git status --porcelain", { cwd: web }).toString(), "");
+const done1 = await (await call(`/api/tasks/${one.id}`, "PATCH", { lane: "concluded" }, UI)).json();
+const done2 = await (await call(`/api/tasks/${two.id}`, "PATCH", { lane: "concluded" }, UI)).json();
+assert.ok(!done1.warn && done2.warn.includes("not pushed or merged"));
+assert.equal(execSync("git branch --list 'task/*'", { cwd: web }).toString().trim(), done2.branch);
+assert.equal(readFileSync(join(web, "f"), "utf8"), "base\n");
 await call(`/api/tasks/${one.id}`, "DELETE");
 await call(`/api/tasks/${two.id}`, "DELETE");
 rmSync(ws2, { recursive: true, force: true });
