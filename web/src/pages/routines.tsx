@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from '../state';
 import { Field, ListPage, Sec, Switch } from '../ui';
+import { toastError } from '../toast';
 
 // Server-owned run history is not editable; compare and save only the fields the form controls.
 type Row = Routine & { key: string; isNew: boolean };
@@ -15,10 +16,9 @@ const when = (r: Routine) => r.schedule.kind === 'interval'
 export function RoutinesPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState('');
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const agents = settings.value.agents;
-  const onOpen = () => { const r = routines.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); setErr(''); };
+  const onOpen = () => { const r = routines.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); };
   const cur = rows.find((r) => r.key === sel);
   const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
   const add = () => {
@@ -38,12 +38,12 @@ export function RoutinesPage() {
       const i = rows.findIndex((r) => r.key === sel);
       await saveRoutines(rows.map((r) => ({ ...strip(r), id: r.isNew ? r.id.trim() || slug(r.name) : r.id.trim() } as Routine)));
       const fresh = routines.value.map(toRow);
-      setRows(fresh); setSel(fresh.find((r) => r.id === (rows[i]?.id.trim() || slug(rows[i]?.name ?? '')))?.key ?? fresh[0]?.key ?? ''); setErr('');
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      setRows(fresh); setSel(fresh.find((r) => r.id === (rows[i]?.id.trim() || slug(rows[i]?.name ?? '')))?.key ?? fresh[0]?.key ?? '');
+    } catch (x) { toastError(x); } finally { setBusy(false); }
   };
   const runNow = async () => {
     if (!cur) return;
-    try { await runRoutine(cur.id); const fresh = routines.value.map(toRow); setRows(rows.map((r) => fresh.find((f) => f.id === r.id && !r.isNew) ? { ...r, lastRun: fresh.find((f) => f.id === r.id)!.lastRun, lastChat: fresh.find((f) => f.id === r.id)!.lastChat, lastError: undefined } : r)); setErr(''); } catch (x) { setErr((x as Error).message); }
+    try { await runRoutine(cur.id); const fresh = routines.value.map(toRow); setRows(rows.map((r) => fresh.find((f) => f.id === r.id && !r.isNew) ? { ...r, lastRun: fresh.find((f) => f.id === r.id)!.lastRun, lastChat: fresh.find((f) => f.id === r.id)!.lastChat, lastError: undefined } : r)); } catch (x) { toastError(x); }
   };
   const s = cur?.schedule;
   const toggleDay = (d: number) => s?.kind === 'daily' && set({ schedule: { ...s, days: s.days.includes(d) ? s.days.filter((x) => x !== d) : [...s.days, d].sort() } });
@@ -51,7 +51,7 @@ export function RoutinesPage() {
   return (
     <ListPage id="routine" title="Routines" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={rows.map((r) => ({ key: r.key, title: r.name || 'New routine', sub: r.isNew ? '' : when(r), on: r.enabled }))}
-      addLabel="Add routine" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
+      addLabel="Add routine" onAdd={add} dirty={dirty} busy={busy} onSave={save}
       empty="No routines yet.">
       {cur && s && <>
         <div class="phead">

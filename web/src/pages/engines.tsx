@@ -6,6 +6,7 @@ import {
   settings, setApiKey, reloadEngines, importLogin, startLogin, submitLoginCode, cancelLogin, logoutEngine, loadCatalog, setSubKey, probeEndpoint,
   type CatalogEntry, type EndpointBody, type Engine,
 } from '../state';
+import { toastError } from '../toast';
 
 export type EpDraft = { name: string; baseUrl: string; apiKey: string; hasKey: boolean; api: string; headers: [string, string][]; models: string };
 export type Draft = { env: [string, string][]; endpoints: EpDraft[] };
@@ -26,15 +27,15 @@ const API_TYPES: [string, string][] = [
 const SOURCE: Record<string, string> = { key: 'API key', stored: 'Login', runtime: 'Key', environment: 'Environment', fallback: 'Built in', models_json_key: 'Key', models_json_command: 'Command' };
 
 // Built-in providers of an engine that fronts many (pi): one key each, saved immediately.
-function Catalog({ p, setErr }: { p: Engine; setErr: (s: string) => void }) {
+function Catalog({ p }: { p: Engine }) {
   const [list, setList] = useState<CatalogEntry[] | null>(null);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState('');
   const [val, setVal] = useState('');
-  const load = () => loadCatalog(p.id).then(setList).catch((e) => { setList([]); setErr(e.message); });
+  const load = () => loadCatalog(p.id).then(setList).catch((e) => { setList([]); toastError(e); });
   useEffect(() => { setList(null); load(); }, [p.id]);
   const save = async (id: string, key: string) => {
-    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); setErr(''); await Promise.all([load(), reloadEngines()]); } catch (e) { setErr((e as Error).message); }
+    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); await Promise.all([load(), reloadEngines()]); } catch (e) { toastError(e); }
   };
   const shown = (list ?? []).filter((c) => !q.trim() || `${c.name} ${c.id}`.toLowerCase().includes(q.trim().toLowerCase()));
   const n = (list ?? []).filter((c) => c.configured).length;
@@ -108,26 +109,25 @@ function Endpoints({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => vo
   );
 }
 
-export function EnginePane({ p, d, setD, setErr }: { p: Engine; d: Draft; setD: (d: Draft) => void; setErr: (s: string) => void }) {
+export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => void }) {
   const [key, setKey] = useState('');
   const [mode, setMode] = useState<'account' | 'key'>(p.hasKey ? 'key' : 'account');
   const [url, setUrl] = useState('');
   const [dcode, setDcode] = useState(''); // one-time code to type at the link (device sign-in: no paste-back)
   const [code, setCode] = useState('');
   const [ok, setOk] = useState(false);
-  const [lerr, setLerr] = useState('');
   const loggedIn = !!p.login?.loggedIn;
   const { account, key: keyInfo } = p.auth;
   const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the engine's own check wins
-  const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); setErr(''); } catch (x) { setErr((x as Error).message); } };
-  useEffect(() => { setUrl(''); setCode(''); setOk(false); setLerr(''); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
+  const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); } catch (x) { toastError(x); } };
+  useEffect(() => { setUrl(''); setCode(''); setOk(false); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
   useEffect(() => {
     if (!url) return;
     const t = setInterval(() => reloadEngines().catch(() => {}), 2000);
     return () => clearInterval(t);
   }, [url]);
   useEffect(() => { if (url && loggedIn) { setUrl(''); setCode(''); setDcode(''); setOk(true); } }, [loggedIn, url]);
-  const run = async (f: () => Promise<unknown>) => { try { await f(); setLerr(''); } catch (x) { setLerr((x as Error).message); } };
+  const run = async (f: () => Promise<unknown>) => { try { await f(); } catch (x) { toastError(x); } };
   const users = settings.value.agents.filter((a) => a.provider === p.id);
   const how = [account && 'an account', keyInfo && 'an API key', p.hasCatalog && 'a key per provider'].filter(Boolean).join(' or ');
   const status = p.hasKey ? 'Using API key' : p.subKeys ? `${p.subKeys} provider key${p.subKeys > 1 ? 's' : ''}` : signedIn ? 'Signed in' : 'Not set up';
@@ -170,11 +170,10 @@ export function EnginePane({ p, d, setD, setErr }: { p: Engine; d: Draft; setD: 
                 <div><button class="btn" type="button" onClick={() => run(async () => { await cancelLogin(p.id); setUrl(''); setCode(''); setDcode(''); })}>Cancel</button></div>
               </div>
             )}
-            {lerr && <div class="note err">{lerr}</div>}
             {p.import.found.length > 0 ? (
               <div class="import">
                 <span class="t">Existing login found: {p.import.found.map((f) => f.from).join(', ')}</span>
-                <button class="btn" type="button" onClick={async () => { try { await importLogin(p.id); setErr(''); } catch (x) { setErr((x as Error).message); } }}>{p.import.imported ? 'Re-import' : 'Import'}</button>
+                <button class="btn" type="button" onClick={async () => { try { await importLogin(p.id); } catch (x) { toastError(x); } }}>{p.import.imported ? 'Re-import' : 'Import'}</button>
               </div>
             ) : !p.login && <div class="hint">Sign in with the {p.label} CLI first, then import.</div>}
           </div>
@@ -192,7 +191,7 @@ export function EnginePane({ p, d, setD, setErr }: { p: Engine; d: Draft; setD: 
         )}
       </Sec>
 
-      {p.hasCatalog && <Catalog p={p} setErr={setErr} />}
+      {p.hasCatalog && <Catalog p={p} />}
       {p.canProbe && <Endpoints p={p} d={d} setD={setD} />}
 
       <Sec title="Environment">

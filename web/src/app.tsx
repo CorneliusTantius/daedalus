@@ -10,14 +10,15 @@ import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, events, conn, settings, engines, improve, modalOpen, notice, items, drawer, settingsTab,
+  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, improve, modalOpen, items, events, drawer, settingsTab,
   init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
+import { toast, toastError } from './toast';
+import { Toaster } from './toaster';
 
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
-  const [err, setErr] = useState('');
   const [shut, setShut] = useState<Set<string>>(new Set()); // collapsed groups (not persisted)
   const flip = (k: string) => setShut((s) => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n; });
   const agents = settings.value.agents;
@@ -35,7 +36,7 @@ function Sidebar() {
         <input aria-label="Chat title" autofocus defaultValue={c.title}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setEditing(null);
-            if (e.key === 'Enter') { const t = e.currentTarget.value.trim(); setEditing(null); if (t) renameChat(c.id, t).catch((x) => setErr(x.message)); }
+            if (e.key === 'Enter') { const t = e.currentTarget.value.trim(); setEditing(null); if (t) renameChat(c.id, t).catch(toastError); }
           }}
           onBlur={() => setEditing(null)} />
       ) : (
@@ -48,7 +49,8 @@ function Sidebar() {
       <button class="ico" type="button" aria-label="Rename" title="Rename" onClick={() => setEditing(c.id)}><Icon n="pencil" /></button>
       <button class="ico" type="button" aria-label="Delete" title="Delete" onClick={async () => {
         if (!confirm(`Delete "${c.title || 'Untitled'}"?`)) return;
-        setErr(await deleteChat(c.id));
+        const err = await deleteChat(c.id);
+        if (err) toast(err, 'err');
       }}><Icon n="trash" /></button>
     </li>
   );
@@ -78,7 +80,6 @@ function Sidebar() {
           <span class="t"><Icon n="refresh" />Improve</span>{improve.value.pending.length > 0 && <span class="count">{improve.value.pending.length}</span>}
         </button>
       </nav>
-      {err && <div class="note err" role="alert">{err}</div>}
       <div class="slist">
         {groups.map((g) => {
           const list = g.list, open = !shut.has(g.key);
@@ -191,7 +192,6 @@ function SettingsModal() {
   const ref = useRef<HTMLDialogElement>(null);
   const [s, setS] = useState(settings.value);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [ws, setWs] = useState('');
   const tab = settingsTab.value;
@@ -199,7 +199,7 @@ function SettingsModal() {
     const d = ref.current!;
     if (modalOpen.value && !d.open) {
       const cur = settings.value;
-      setS(cur); setErr('');
+      setS(cur);
       setDrafts(Object.fromEntries(engines.value.map((p) => [p.id, toDraft(p)])));
       d.showModal();
     }
@@ -233,8 +233,7 @@ function SettingsModal() {
         await saveSettings({ ...base, cwd: s.cwd, workspaces: s.workspaces });
         setS({ ...s, cwd: settings.value.cwd, workspaces: settings.value.workspaces });
       }
-      setErr('');
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+    } catch (x) { toastError(x); } finally { setBusy(false); }
   };
   const tabs: [string, string, string][] = [['General', 'workspaces', 'Workspaces'],
     ...engines.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label])];
@@ -284,12 +283,12 @@ function SettingsModal() {
                 <button class="btn" type="button" disabled={!ws.trim()} onClick={addWs}>Add</button>
               </div>
             </>}
-            {prov && drafts[prov.id] && <EnginePane p={prov} d={drafts[prov.id]} setErr={setErr}
+            {prov && drafts[prov.id] && <EnginePane p={prov} d={drafts[prov.id]}
               setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
           </div>
         </div>
         <div class="row">
-          {err ? <div class="note err ferr" role="alert">{err}</div> : dirty && <span class="hint ferr">Unsaved changes</span>}
+          {dirty && <span class="hint ferr">Unsaved changes</span>}
           <button class="btn" type="button" onClick={() => (modalOpen.value = false)}>Close</button>
           <button class="btn primary" type="submit" disabled={busy || !dirty}>Save</button>
         </div>
@@ -316,12 +315,12 @@ export function App() {
             : view.value === 'improve' ? <ImprovePage />
             : <>
               <Log />
-              {notice.value && <div class="note err" style="padding:0 1rem" role="alert">{notice.value}</div>}
               <Composer />
             </>}
         </main>
       </div>
       <SettingsModal />
+      <Toaster />
     </>
   );
 }

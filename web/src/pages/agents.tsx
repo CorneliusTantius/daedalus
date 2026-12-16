@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Switch } from '../ui';
 import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
+import { toastError } from '../toast';
 
 const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
@@ -78,10 +79,9 @@ function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
 export function AgentsPage() {
   const [s, setS] = useState(settings.value);
   const [sel, setSel] = useState('');
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const base = settings.value;
-  const onOpen = () => { setS(base); setSel(base.defaultAgent); setErr(''); };
+  const onOpen = () => { setS(base); setSel(base.defaultAgent); };
   const cur = s.agents.find((a) => a.id === sel);
   const set = (a: Agent) => setS({ ...s, agents: s.agents.map((x) => (x.id === a.id ? a : x)) });
   const prov = engines.value.find((p) => p.id === cur?.provider);
@@ -107,14 +107,14 @@ export function AgentsPage() {
         .map((a) => (base.agents.some((o) => o.id === a.id) || a.id === 'daedalus' ? a : { ...a, id: slug(a.name) + a.id.slice(a.id.lastIndexOf('-')) }));
       const idMap = Object.fromEntries(s.agents.map((a, i) => [a.id, agents[i].id]));
       await saveSettings({ ...base, defaultAgent: idMap[s.defaultAgent] ?? s.defaultAgent, agents });
-      setS(settings.value); setSel(idMap[sel] ?? sel); setErr('');
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      setS(settings.value); setSel(idMap[sel] ?? sel);
+    } catch (x) { toastError(x); } finally { setBusy(false); }
   };
   const wsLabel = (w: string) => w || 'Home directory (~)';
   return (
     <ListPage id="agent" title="Agents" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={s.agents.map((a) => ({ key: a.id, title: a.name || a.id, sub: [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
-      addLabel="New agent" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save} empty="No agents.">
+      addLabel="New agent" onAdd={add} dirty={dirty} busy={busy} onSave={save} empty="No agents.">
       {cur && <>
         <div class="phead">
           <h3 class="ptitle">{cur.name || 'Untitled'}</h3>

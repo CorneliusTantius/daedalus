@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { skills, saveSkills, type Skill } from '../state';
 import { Field, ListPage, Sec, Switch } from '../ui';
+import { toastError } from '../toast';
 
 type Row = Skill & { key: string; isNew: boolean };
 const toRow = (s: Skill): Row => ({ ...s, key: s.id, isNew: false });
@@ -9,9 +10,8 @@ const strip = (r: Row): Skill => ({ id: r.id.trim(), description: r.description.
 export function SkillsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState('');
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const onOpen = () => { const r = skills.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); setErr(''); };
+  const onOpen = () => { const r = skills.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); };
   const cur = rows.find((r) => r.key === sel);
   const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
   const add = () => {
@@ -31,14 +31,14 @@ export function SkillsPage() {
       const i = rows.findIndex((r) => r.key === sel);
       await saveSkills(rows.map(strip));
       const fresh = skills.value.map(toRow);
-      setRows(fresh); setSel(fresh.find((r) => r.id === rows[i]?.id)?.key ?? fresh[0]?.key ?? ''); setErr('');
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      setRows(fresh); setSel(fresh.find((r) => r.id === rows[i]?.id)?.key ?? fresh[0]?.key ?? '');
+    } catch (x) { toastError(x); } finally { setBusy(false); }
   };
 
   return (
     <ListPage id="skill" title="Skills" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={rows.map((r) => ({ key: r.key, title: r.id || 'New skill', sub: r.description, on: r.enabled }))}
-      addLabel="Add skill" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
+      addLabel="Add skill" onAdd={add} dirty={dirty} busy={busy} onSave={save}
       empty="No skills yet.">
       {cur && <>
         <div class="phead">

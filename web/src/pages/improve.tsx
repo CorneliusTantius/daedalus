@@ -1,15 +1,15 @@
 import { useState } from 'preact/hooks';
 import { actImprove, improve, openChat, go, settings, setImprove, type Suggestion } from '../state';
 import { Sec, Switch } from '../ui';
+import { toastError } from '../toast';
 
 const KIND = { memory: 'Memory', skill: 'Skill', prompt: 'Agent prompt' } as const;
 
 // Suggestions from reviewing past chats. Nothing changes until Accept; accepted prompt edits can be undone.
 export function ImprovePage() {
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const { enabled, after, pending, applied, lastError } = improve.value;
-  const act = async (f: () => Promise<void>) => { setBusy(true); try { await f(); setErr(''); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } };
+  const act = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (x) { toastError(x); } finally { setBusy(false); } };
   const name = (x: Suggestion) => x.kind === 'prompt' ? settings.value.agents.find((a) => a.id === x.target)?.name ?? x.target : x.target;
   const Head = (x: Suggestion) => (
     <div class="sghead">
@@ -33,7 +33,7 @@ export function ImprovePage() {
                     onChange={(e) => { const el = e.currentTarget; act(async () => { try { await setImprove({ after: Number(el.value) }); } catch (x) { el.value = String(improve.value.after); throw x; } }); }} />
                 tool calls</label>
               </div>
-              {(err || lastError) && <div class="note err" role="alert">{err || `Last review failed: ${lastError}`}</div>}
+              {lastError && <div class="note err" role="alert">Last review failed: {lastError}</div>}
               <Sec title="Suggestions">
                 {!pending.length && <p class="hint">Nothing to review.</p>}
                 {pending.map((x) => (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { LANES, addTask, boardSettings, chats, commentTask, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
 import { Icon } from '../icons';
 import { md } from '../md';
+import { toastError as fail } from '../toast';
 
 const CONCLUDE = 'Approve this card? Its branch is merged into the repo (not pushed), then its worktrees and merged branch are removed.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
@@ -13,8 +14,6 @@ export function TasksPage() {
   const [over, setOver] = useState<Lane | ''>('');
   const [open, setOpen] = useState(false); // Concluded lane expanded
   const [edit, setEdit] = useState<Task | undefined>();
-  const [err, setErr] = useState('');
-  const fail = (e: unknown) => setErr((e as Error).message);
   const move = (t: Task, lane: Lane) => { if (lane === 'concluded' && !confirm(asking(t))) return; updateTask(t.id, { lane }).catch(fail); };
   const drop = (lane: Lane, e: DragEvent) => {
     e.preventDefault(); setOver('');
@@ -35,7 +34,6 @@ export function TasksPage() {
           </label>
         </span>
       </h2>
-      {err && <div class="note err" role="alert" style="padding:0 1.25rem">{err}</div>}
       <div class="board">
         {LANES.map(([lane, label]) => {
           const list = tasks.value.filter((t) => t.lane === lane);
@@ -51,14 +49,14 @@ export function TasksPage() {
                   </>}
               </div>
               {!closed && <div class="cards">
-                {adding === lane && <AddBox lane={lane} done={() => setAdding('')} fail={fail} />}
+                {adding === lane && <AddBox lane={lane} done={() => setAdding('')} />}
                 {list.map((t) => <Card t={t} edit={() => setEdit(t)} />)}
               </div>}
             </div>
           );
         })}
       </div>
-      {edit && <EditDialog task={edit} close={() => setEdit(undefined)} fail={fail} />}
+      {edit && <EditDialog task={edit} close={() => setEdit(undefined)} />}
     </section>
   );
 }
@@ -87,7 +85,7 @@ function Card({ t, edit }: { t: Task; edit: () => void }) {
   );
 }
 
-function AddBox({ lane, done, fail }: { lane: Lane; done: () => void; fail: (e: unknown) => void }) {
+function AddBox({ lane, done }: { lane: Lane; done: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
   const sent = useRef(false); // Enter and the blur it causes must not add twice
@@ -97,7 +95,7 @@ function AddBox({ lane, done, fail }: { lane: Lane; done: () => void; fail: (e: 
 }
 
 // The card opened up, laid out like a Jira issue: title and description on the left, status and details on the right.
-function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail: (e: unknown) => void }) {
+function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);

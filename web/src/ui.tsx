@@ -22,7 +22,7 @@ export interface Entry { key: string; title: string; sub?: string; on?: boolean;
 export function ListPage(p: {
   id: string; title: string; onOpen: () => void;
   entries: Entry[]; sel: string; setSel: (k: string) => void; addLabel: string; onAdd: () => void;
-  dirty: boolean; busy: boolean; err: string; onSave: (e: Event) => void;
+  dirty: boolean; busy: boolean; onSave: (e: Event) => void;
   empty: string; children: ComponentChildren;
 }) {
   useEffect(() => { p.onOpen(); return () => { guard.dirty = false; }; }, []);
@@ -58,7 +58,7 @@ export function ListPage(p: {
           </div>
         </div>
         <div class="row">
-          {p.err ? <div class="note err ferr" role="alert">{p.err}</div> : p.dirty && <span class="hint ferr">Unsaved changes</span>}
+          {p.dirty && <span class="hint ferr">Unsaved changes</span>}
           <button class="btn" type="button" onClick={() => go('chat')}>Close</button>
           <button class="btn primary" type="submit" disabled={p.busy || !p.dirty}>Save</button>
         </div>
