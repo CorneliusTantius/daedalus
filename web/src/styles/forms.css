@@ -47,9 +47,9 @@ dialog.settings[open]{display:flex;flex-direction:column}
   :is(input:not([type=checkbox],[type=radio]),textarea,.sel):focus{border-color:var(--acc);box-shadow:var(--glow)}
   .sel{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;cursor:pointer}
   .sel span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sel .icon{color:var(--mute)}
+  .sel .icon{color:var(--mute);transform:rotate(90deg)}
   .sellist{position:fixed;z-index:60;display:flex;flex-direction:column;gap:.1rem;padding:.3rem;overflow-y:auto;background:var(--surface2);border:1px solid var(--line2);border-radius:var(--r);box-shadow:var(--shadow)}
-  .sellist>div{padding:.4rem .6rem;border-radius:6px;font-size:.88rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sellist>div{flex:none;padding:.4rem .6rem;border-radius:6px;font-size:.88rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sellist>.on{background:var(--acc-soft);color:var(--acc)}
   .sellist>[aria-selected=true]{color:var(--acc)}
 
