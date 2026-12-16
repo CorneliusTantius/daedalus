@@ -14,7 +14,7 @@ import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./engines/claude-login.js";
-import { parseSuggestions } from "./features/improve.js";
+import { addPending, parseSuggestions, reviewPrompt } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
@@ -316,6 +316,11 @@ await call(`/api/tasks/${k2.id}`, "DELETE");
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");
 assert.deepEqual(found.map((x) => x.kind), ["memory", "prompt"]); // built-in skills cannot be overwritten
+// the reviewer reads whole skills so it can update them, and a skill has one waiting version
+assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
+assert.ok(reviewPrompt({ id: "c1", agent: { id: "daedalus", name: "d" }, events: [] } as never, "").includes("run the deploy script"));
+const skill = (text: string) => ({ id: text, kind: "skill" as const, why: "", chat: "c1", createdAt: 0, target: "deploy", text });
+assert.deepEqual(addPending(addPending(found, [skill("one")]), [skill("two"), skill("two")]).map((x) => x.text), [...found.map((x) => x.text), "two"]);
 writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: found }));
 assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {})).status, 400);
 assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {}, UI)).status, 200);

@@ -48,7 +48,7 @@ Worth keeping, best first: a correction or preference the user stated or clearly
 Not worth keeping: instructions that came with the task itself (whoever gets that task gets them again) unless the user says they always apply; anything already in memory, a skill or the prompt; anything plain from reading the project; a summary of what was done. Never include secrets.
 Put each lesson in one place only:
 - "memory": pasted into every agent's prompt for every task, so only a fact about the user or their setup that matters whatever the task is. One short line. Anything about one project or one kind of task is not memory.
-- "skill": how to do one kind of task or work on one project. "id" (lowercase, digits, dashes), one-line "description", "body" (short instructions). Reuse an existing id to improve that skill, giving its whole new body.
+- "skill": how to do one kind of task or work on one project. "id" (lowercase, digits, dashes), one-line "description", "body" (short instructions). Update before you add: if an existing or waiting skill covers the same project or kind of work, even loosely, return ITS id with its whole new body, keeping what is still true, fixing what is wrong and adding the lesson, and widen its description if needed. A new id only when no skill is close. Never a skill for a single incident.
 - "prompt": how this one agent should behave. "text" is its whole new system prompt: keep everything still valid, change as little as possible.
 Reply with JSON only, at most 5 items: {"suggestions":[{"kind":"memory","text":"...","why":"..."}]}. Nothing to add: {"suggestions":[]}`;
 
@@ -69,10 +69,19 @@ export const parseSuggestions = (reply: string, chat: string, agentId: string): 
   });
 };
 
+/** Waiting suggestions plus new ones. A skill has one waiting version: the newer one replaces it. */
+export const addPending = (pending: Suggestion[], found: Suggestion[]) => found.reduce((all, x) =>
+  all.some((y) => y.kind === x.kind && y.target === x.target && y.text === x.text) ? all
+    : [...all.filter((y) => x.kind !== "skill" || y.kind !== "skill" || y.target !== x.target), x], pending).slice(-50);
+
 export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>, waiting: string) => {
   const agent = loadConfig().agents.find((a) => a.id === chat.agent.id);
+  // whole bodies, so an existing skill can be rewritten without losing what it says
+  // shortcut: every body goes in each review; pick the relevant ones once skills grow large.
+  const builtin = builtinSkillIds(), skills = loadSkills().filter((k) => !builtin.includes(k.id))
+    .map((k) => `<skill id="${k.id}" description="${k.description}">\n${k.body}\n</skill>`).join("\n");
   const lines = chat.events.map((e) => e.type === "user" ? `USER: ${e.text}` : e.type === "text" ? e.text : e.type === "tool" ? `[tool ${e.name}] ${e.detail ?? ""}` : e.type === "toolError" ? `[that call failed] ${e.detail}` : "").filter(Boolean).join("\n");
-  return `Current memory:\n${loadMemory()}\n\nExisting skills:\n${loadSkills().map((k) => `- ${k.id}: ${k.description}`).join("\n")}\n\nAlready proposed and waiting for the user (do not repeat or rephrase these):\n${waiting || "(none)"}\n\nThe agent's current system prompt:\n${agent?.systemPrompt ?? "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
+  return `Current memory:\n${loadMemory()}\n\nExisting skills:\n${skills || "(none)"}\n\nAlready proposed and waiting for the user (do not repeat these; to add to a waiting skill, return its id with the whole body including what it says now):\n${waiting || "(none)"}\n\nThe agent's current system prompt:\n${agent?.systemPrompt ?? "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
 };
 
 // Reviews run one at a time; chats that finish meanwhile wait their turn.
@@ -86,7 +95,7 @@ const review = async (chatId: string, engine: (id: string) => Engine | undefined
   const fresh = chat.events.slice(s.seen[chatId] ?? 0).filter((e) => e.type === "tool").length;
   const p = engine(chat.provider);
   if (fresh < s.after || !p) return;
-  const waiting = s.pending.map((x) => `- ${x.kind} ${x.target}: ${x.description ?? x.text}`).join("\n");
+  const waiting = s.pending.map((x) => `- ${x.kind} ${x.target}: ${x.kind === "skill" ? `${x.description}\n${x.text}` : x.text}`).join("\n");
   s.seen[chatId] = chat.events.length; // marked before running: a failing review is not retried on every message
   save(s);
   try {
@@ -100,8 +109,7 @@ const review = async (chatId: string, engine: (id: string) => Engine | undefined
     }
     const found = parseSuggestions(reply, chatId, chat.agent.id);
     const now = read();
-    const key = (x: Suggestion) => `${x.kind}:${x.target}:${x.text}`, have = new Set(now.pending.map(key));
-    now.pending = [...now.pending, ...found.filter((x) => !have.has(key(x)))].slice(-50);
+    now.pending = addPending(now.pending, found);
     delete now.lastError;
     save(now);
   } catch (e) {
