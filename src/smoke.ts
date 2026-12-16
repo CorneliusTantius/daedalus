@@ -17,6 +17,7 @@ import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
+import { groupOpen } from "../web/src/groups.js";
 import type { Engine } from "./engines/types.js";
 import { selectKey } from "../web/src/select.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
@@ -404,5 +405,10 @@ assert.deepEqual(selectKey("ArrowDown", { open: true, active: 2 }, 3, 0), { open
 assert.deepEqual(selectKey("ArrowUp", { open: true, active: 2 }, 3, 0), { open: true, active: 1 });
 assert.deepEqual(selectKey("Enter", { open: true, active: 2 }, 3, 0), { open: false, active: 2, pick: 2 });
 assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: false, active: 2 });
+// sidebar groups: only the default agent's starts open; a toggle by hand wins, even if the default changes
+assert.deepEqual(["daedalus", "coder", "x:Other"].map((k) => groupOpen(new Map(), k, "daedalus")), [true, false, false]);
+assert.equal(groupOpen(new Map([["coder", true]]), "coder", "daedalus"), true);
+assert.equal(groupOpen(new Map([["daedalus", false]]), "daedalus", "daedalus"), false);
+assert.equal(groupOpen(new Map([["coder", true]]), "coder", "coder"), true);
 console.log("smoke ok");
 srv.close(); process.exit(0);

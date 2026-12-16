@@ -16,14 +16,16 @@ import {
 } from './state';
 import { toast, toastError } from './toast';
 import { splitChoices } from './choices';
+import { groupOpen } from './groups';
 import { drawDiagrams } from './diagrams';
 import { Toaster } from './toaster';
 import { askConfirm, pendingAsk, type Ask } from './confirm';
 
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
-  const [shut, setShut] = useState<Set<string>>(new Set()); // collapsed groups (not persisted)
-  const flip = (k: string) => setShut((s) => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n; });
+  const [toggled, setToggled] = useState<Map<string, boolean>>(new Map()); // groups opened or closed by hand (not persisted)
+  const isOpen = (k: string) => groupOpen(toggled, k, settings.value.defaultAgent);
+  const flip = (k: string) => setToggled((m) => new Map(m).set(k, !groupOpen(m, k, settings.value.defaultAgent)));
   const agents = settings.value.agents;
   const known = new Set(agents.map((a) => a.id));
   // One group per agent (with its own "new chat"); chats of a deleted agent stay under its old name.
@@ -85,7 +87,7 @@ function Sidebar() {
       </nav>
       <div class="slist">
         {groups.map((g) => {
-          const list = g.list, open = !shut.has(g.key);
+          const list = g.list, open = isOpen(g.key);
           return (
             <section aria-label={g.name}>
               <div class="ghead">
