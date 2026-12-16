@@ -19,7 +19,7 @@
 /* board: horizontal scroll, borderless lanes with a hairline top */
 .board{flex:1;min-height:0;display:flex;align-items:stretch;gap:.75rem;padding:1rem 1.25rem 1.25rem;overflow-x:auto;overflow-y:hidden}
 .lane{flex:1 0 15rem;min-width:15rem;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line2);transition:background .15s,border-color .15s}
-.lane.over{background:color-mix(in srgb,var(--acc) 6%,transparent);border-top-color:var(--acc)}
+.lane.over{background:var(--surface);border-top-color:var(--acc)}
 .lane.closed{flex:0 0 15rem;align-self:flex-start}
 .lhead{display:flex;align-items:center;gap:.5rem;padding:.7rem .15rem .6rem}
 .lname{display:inline-flex;align-items:center;gap:.5rem;min-width:0;font:500 .68rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg2);white-space:nowrap}
@@ -29,17 +29,17 @@
 .chev{display:inline-flex;transition:transform .15s}
 .chev.open{transform:rotate(90deg)}
 
-/* drop zone: an empty lane shows a dashed box */
+/* drop zone */
 .cards{flex:1;min-height:4rem;display:flex;flex-direction:column;gap:.5rem;padding:.25rem .25rem .75rem;overflow-y:auto}
-.cards:empty{border:1px dashed var(--line);border-radius:var(--r);margin:0 .25rem .75rem}
+
 .addbox{width:100%;height:var(--ctl);margin:0;padding:0 .65rem;background:var(--surface);border:1px solid var(--acc);border-radius:var(--r);color:var(--fg);outline:none}
 
-/* cards: surface tiles that lift and glow faintly on hover */
-.card{position:relative;display:flex;flex-direction:column;gap:.45rem;padding:.7rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--fg);cursor:grab;transition:transform .15s,border-color .15s,box-shadow .15s}
-.card:hover,.card:focus-within{transform:translateY(-2px);border-color:var(--line2);box-shadow:0 10px 24px -14px color-mix(in srgb,var(--acc) 55%,transparent)}
+/* cards */
+.card{position:relative;display:flex;flex-direction:column;gap:.45rem;padding:.7rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--fg);cursor:grab;transition:background .15s,border-color .15s}
+.card:hover,.card:focus-within{border-color:var(--line2);background:var(--surface2)}
 .card:active{cursor:grabbing}
 .card.busy{border-color:color-mix(in srgb,var(--hot) 35%,var(--line))}
-.card.busy::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--hot);box-shadow:0 0 10px var(--hot);animation:pulse 1.6s ease-in-out infinite}
+.card.busy::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
 .cmain{display:flex;flex-direction:column;gap:.25rem;align-items:stretch;min-width:0;padding:0;background:none;border:0;color:inherit;text-align:left;cursor:inherit}
 .ctitle{font-size:.9rem;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
 .cdesc{font-size:.78rem;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

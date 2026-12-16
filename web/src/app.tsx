@@ -31,7 +31,7 @@ function Rail() {
     <nav class="rail" aria-label="Screens">
       <span class="brand" aria-hidden="true"><Icon n="logo" /></span>
       {NAV.map((n, i) => (
-        <button class={(view.value === n.view ? 'rbtn on' : 'rbtn') + (i > 2 ? ' wide-only' : '')} type="button" aria-current={view.value === n.view ? 'page' : undefined}
+        <button class={(view.value === n.view ? 'rbtn on' : 'rbtn') + (i > 2 ? ' wide-only' : '')} type="button" title={n.label} aria-current={view.value === n.view ? 'page' : undefined}
           onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
           <Icon n={n.icon} /><span>{n.label}</span>
           {!!badge[n.view] && <em class="badge">{badge[n.view]}</em>}
@@ -40,7 +40,7 @@ function Rail() {
       ))}
       <span class="grow wide-only" />
       <button class="rbtn narrow-only" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="menu" /><span>More</span></button>
-      <button class="rbtn wide-only" type="button" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
+      <button class="rbtn wide-only" type="button" title="Settings" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
     </nav>
   );
 }

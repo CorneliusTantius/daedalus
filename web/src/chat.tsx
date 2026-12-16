@@ -165,7 +165,6 @@ function Composer() {
           : <button class="send" type="submit" aria-label="Send" title="Send" disabled={!text.trim()}><Icon n="send" /></button>}
       </div>
       <div class="cfootnote">
-        <span>Enter to send · Shift+Enter for a new line</span>
         {ctx?.type === 'context' && <span class="meter" title={`${ctx.used.toLocaleString()} of ${ctx.window.toLocaleString()} tokens. Older messages are summarised automatically near the limit.`}>
           <span class="bar"><i style={{ width: Math.min(pct, 100) + '%' }} /></span>{pct}% context
         </span>}

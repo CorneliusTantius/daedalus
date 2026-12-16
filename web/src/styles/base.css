@@ -3,10 +3,10 @@
   --bg:#06080c;--surface:#0b0f16;--surface2:#111723;--surface3:#18202f;
   --line:#1b2331;--line2:#2a3547;
   --fg:#e7eef8;--fg2:#b4c0d3;--mute:#7887a0;
-  --acc:#d4ff3f;--acc-ink:#141a00;--acc-soft:color-mix(in srgb,var(--acc) 12%,transparent);
+  --acc:#d4ff3f;--acc-ink:#141a00;--acc-soft:#1b2110;
   --hot:#ff4f9a;--warn:#ffc35a;--err:#ff6472;--ok:#d4ff3f;
-  --glow:0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent),0 0 24px -4px color-mix(in srgb,var(--acc) 45%,transparent);
-  --shadow:0 24px 60px -12px #000c;
+  --glow:0 0 0 1px var(--acc);
+  --shadow:0 16px 40px -16px #000;
   --r:8px;--r2:14px;--ctl:2.25rem;--gap:.5rem;--ic:1.05rem;
   --sans:"Geist Variable",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -43,14 +43,14 @@ a{color:var(--acc)}
 .ico:disabled{opacity:.4;cursor:default}
 
 .chip{display:inline-flex;align-items:center;gap:.3rem;padding:.05rem .45rem;border:1px solid var(--line2);border-radius:5px;font:500 .66rem/1.5 var(--mono);letter-spacing:.04em;color:var(--mute);white-space:nowrap}
-.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.chip.ok{color:var(--ok);border-color:var(--line2)}
 .chip.err{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent)}
-.count{min-width:1.25rem;padding:0 .35rem;text-align:center;font:500 .66rem/1.25rem var(--mono);color:var(--mute);background:var(--surface3);border-radius:5px;flex:none}
+.count{min-width:1.25rem;padding:0 .35rem;text-align:right;font:500 .66rem/1.25rem var(--mono);color:var(--mute);flex:none}
 
 /* live: something is running right now */
-.dot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--hot);box-shadow:0 0 10px var(--hot);animation:pulse 1.6s ease-in-out infinite}
+.dot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
 .work{display:inline-flex;align-items:center;gap:.4rem;color:var(--hot);font:500 .72rem var(--mono)}
-.work i{width:.4rem;height:.4rem;border-radius:50%;background:var(--hot);box-shadow:0 0 8px var(--hot);animation:pulse 1.2s ease-in-out infinite}
+.work i{width:.4rem;height:.4rem;border-radius:50%;background:var(--hot);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.3}}
 
 .empty{margin:auto;display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:1.5rem;text-align:center;color:var(--mute)}
@@ -59,7 +59,7 @@ a{color:var(--acc)}
 .note.err{color:var(--err)}
 
 dialog{width:min(30rem,92vw);padding:1.5rem;background:var(--surface);color:var(--fg);border:1px solid var(--line2);border-radius:var(--r2);box-shadow:var(--shadow)}
-dialog::backdrop{background:#02040899;backdrop-filter:blur(6px)}
+dialog::backdrop{background:#000c}
 dialog[open]{animation:rise .16s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(8px) scale(.99)}}
 dialog.confirm{width:min(26rem,92vw);padding:0}
