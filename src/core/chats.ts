@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { enabledConnectors, loadConfig } from "./config.js";
 import { withSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
+import { nameChat } from "../features/title.js";
 import { withOAuth } from "../features/oauth.js";
 import { dataDir } from "./paths.js";
 import { getEngine } from "../engines/registry.js";
@@ -120,6 +121,11 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const ac = (c.run = new AbortController());
   const agent = loadConfig().agents.find((a) => a.id === c.meta.agent?.id); // live, so editing an agent's access applies to its existing chats
   push(c, { type: "user", text: prompt });
+  // a new chat is named from its first message, on the side; task and routine chats already have a name
+  // shortcut: engines that cannot run without tools (OpenCode) keep the first line as the name.
+  if (!c.title && c.events.length === 1 && p.noTools) void nameChat(p, c.meta.model, prompt)
+    .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
+    .catch((e) => console.error("naming the chat failed:", e));
   const memory = memoryUpdate(c.seen, !!c.session);
   void (async () => {
     try {

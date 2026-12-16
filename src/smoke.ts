@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { DATA, ENGINES, engineDir } from "./core/paths.js";
 
 import { setEngineResolver } from "./core/chats.js";
+import { cleanTitle } from "./features/title.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
@@ -91,6 +92,16 @@ assert.equal((await call(`/api/chats/${id2}/messages`, "POST", { prompt: "x" }))
 await call(`/api/chats/${id2}/stop`, "POST");
 const c2 = await waitIdle(id2);
 assert.equal(c2.events.at(-1).type, "done");
+// a new chat gets a few-word name from its first message, with tools off; later messages and the user's own name leave it alone
+assert.equal(cleanTitle('Title: "Fix login bug."\nSure!'), "Fix login bug");
+assert.equal(cleanTitle("Sure, I can help you with fixing that login bug today"), "");
+let named = 0;
+setEngineResolver(() => ({ ...fake, noTools: true, run: (o) => (o.chatId.startsWith("name-") && o.noTools ? (async function* () { named++; yield { type: "text" as const, text: "Fix Login Bug." }; })() : fake.run(o)) }));
+const { id: id3 } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+for (const prompt of ["please fix the login bug", "thanks"]) { await call(`/api/chats/${id3}/messages`, "POST", { prompt }); await waitIdle(id3); }
+assert.equal((await (await call(`/api/chats/${id3}`)).json()).title, "Fix Login Bug");
+assert.equal(named, 1);
+setEngineResolver(() => fake);
 // rename + delete
 assert.equal((await call(`/api/chats/${id}`, "PATCH", { title: "Custom" })).status, 200);
 assert.equal((await (await call(`/api/chats/${id}`)).json()).title, "Custom");
