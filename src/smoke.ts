@@ -25,7 +25,8 @@ import { toast, toasts, dismiss } from "../web/src/toast.js";
 
 const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
-  async *run({ prompt, signal }) {
+  async *run({ prompt, signal, systemPrompt }) {
+    if (prompt === "id?") { yield { type: "text", text: systemPrompt ?? "" }; return; }
     if (prompt.startsWith("remember?")) { yield { type: "session", id: "s1" }; yield { type: "text", text: prompt }; return; }
     if (prompt.startsWith("boom")) { yield { type: "error", message: "sign-in expired" }; return; }
     yield { type: "text", text: "hi " + prompt };
@@ -415,5 +416,9 @@ assert.deepEqual(["daedalus", "coder", "x:Other"].map((k) => groupOpen(new Map()
 assert.equal(groupOpen(new Map([["coder", true]]), "coder", "daedalus"), true);
 assert.equal(groupOpen(new Map([["daedalus", false]]), "daedalus", "daedalus"), false);
 assert.equal(groupOpen(new Map([["coder", true]]), "coder", "coder"), true);
+// every engine's agent is told its chat id, so the cards it makes can report back
+const { id: who } = await (await call("/api/chats", "POST", {})).json();
+await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
+assert.ok((await waitIdle(who)).events.some((e: { text?: string }) => e.text?.includes(`This chat's id is ${who};`)));
 console.log("smoke ok");
 srv.close(); process.exit(0);
