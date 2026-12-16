@@ -24,6 +24,7 @@ import { pi } from "./engines/pi.js";
 import { fileURLToPath } from "node:url";
 import { setEngineConfig } from "./core/config.js";
 import { selectKey } from "../web/src/select.js";
+import { match } from "../web/src/palette.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
 const fake: Engine = {
@@ -408,6 +409,10 @@ assert.deepEqual(splitChoices(long), { body: long, choices: [] });
 // agent lists: default first, then by display name (id when unnamed), ignoring case; the stored array is untouched
 const stored = [{ id: "z", name: "beta" }, { id: "a", name: "Gamma" }, { id: "daedalus", name: "Zed" }, { id: "c", name: "" }, { id: "y", name: "Alpha" }];
 assert.deepEqual(sortAgents(stored, "daedalus").map((a) => a.id), ["daedalus", "y", "z", "c", "a"]);
+const cmds = [{ group: "Go", label: "Tasks" }, { group: "New chat", label: "Apollo" }, { group: "Chat", label: "Fix the tasks page" }];
+assert.deepEqual(match(cmds, " ").length, 3);
+assert.deepEqual(match(cmds, "TASKS").map((c) => c.label), ["Tasks", "Fix the tasks page"]);
+assert.deepEqual(match(cmds, "new apo").map((c) => c.label), ["Apollo"]);
 assert.deepEqual(stored.map((a) => a.id), ["z", "a", "daedalus", "c", "y"]);
 // Select keyboard: arrows move within the list, Enter picks, Escape closes without picking
 const shut = { open: false, active: 0 };

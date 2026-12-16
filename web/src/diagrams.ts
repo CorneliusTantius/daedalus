@@ -4,7 +4,7 @@ let n = 0;
 
 const load = () => (lib ??= import('mermaid').then(({ default: m }) => {
   // strict: agent output is untrusted, so no scripts, links or click handlers inside a diagram
-  m.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', suppressErrorRendering: true });
+  m.initialize({ startOnLoad: false, theme: 'base', themeVariables: { darkMode: true, background: '#0b0f16', primaryColor: '#111723', primaryTextColor: '#e7eef8', primaryBorderColor: '#d4ff3f', lineColor: '#7887a0', secondaryColor: '#18202f', tertiaryColor: '#0b0f16', fontFamily: 'Geist Variable, system-ui, sans-serif' }, securityLevel: 'strict', suppressErrorRendering: true });
   return m;
 }).catch((e) => { lib = undefined; throw e; }));
 

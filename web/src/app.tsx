@@ -1,5 +1,4 @@
-import { md } from './md';
-import { Icon } from './icons';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ConnectorsPage } from './pages/connectors';
 import { SkillsPage } from './pages/skills';
 import { AgentsPage } from './pages/agents';
@@ -8,19 +7,43 @@ import { ImprovePage } from './pages/improve';
 import { RoutinesPage } from './pages/routines';
 import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, improve, modalOpen, items, events, drawer, settingsTab,
-  tasks, LANES, init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
-  type ChatInfo, type Item,
+  chats, chatId, view, go, settings, engines, improve, modalOpen, drawer, settingsTab, tasks,
+  init, openChat, newChat, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
+  type ChatInfo,
 } from './state';
 import { toast, toastError } from './toast';
-import { splitChoices } from './choices';
 import { groupOpen } from './groups';
 import { byName, sortAgents } from './order';
-import { drawDiagrams } from './diagrams';
 import { Toaster } from './toaster';
 import { askConfirm, pendingAsk, type Ask } from './confirm';
+import { Icon } from './icons';
+import { NAV } from './nav';
+import { ChatView } from './chat';
+import { Palette, paletteOpen } from './commands';
+import { Snow } from './snow';
+
+// Screens, as a slim rail (a bottom bar on phones). A badge means something there is waiting for you or running.
+function Rail() {
+  const badge: Partial<Record<string, number>> = { tasks: tasks.value.filter((t) => t.lane === 'review').length, improve: improve.value.pending.length };
+  const live = chats.value.some((c) => c.running);
+  return (
+    <nav class="rail" aria-label="Screens">
+      <span class="brand" aria-hidden="true"><Icon n="logo" /></span>
+      {NAV.map((n, i) => (
+        <button class={(view.value === n.view ? 'rbtn on' : 'rbtn') + (i > 2 ? ' wide-only' : '')} type="button" aria-current={view.value === n.view ? 'page' : undefined}
+          onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
+          <Icon n={n.icon} /><span>{n.label}</span>
+          {!!badge[n.view] && <em class="badge">{badge[n.view]}</em>}
+          {n.view === 'chat' && live && <span class="dot" role="img" aria-label="running" />}
+        </button>
+      ))}
+      <span class="grow wide-only" />
+      <button class="rbtn narrow-only" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="menu" /><span>More</span></button>
+      <button class="rbtn wide-only" type="button" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
+    </nav>
+  );
+}
 
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
@@ -61,32 +84,12 @@ function Sidebar() {
       }}><Icon n="trash" /></button>
     </li>
   );
-  const nConn = connectors.value.filter((c) => c.enabled).length, nSkill = skills.value.filter((s) => s.enabled).length, nRout = routines.value.filter((r) => r.enabled).length;
   return (
     <aside class={drawer.value ? 'side open' : 'side'} aria-label="Chats">
-      <nav class="feat" aria-label="Features">
-        <button class={view.value === 'agents' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('agents')) drawer.value = false; }}>
-          <span class="t"><Icon n="bot" />Agents</span><span class="count">{agents.length}</span>
-        </button>
-        <button class={view.value === 'connectors' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('connectors')) drawer.value = false; }}>
-          <span class="t"><Icon n="plug" />Connectors</span>{nConn > 0 && <span class="count">{nConn}</span>}
-        </button>
-        <button class={view.value === 'skills' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('skills')) drawer.value = false; }}>
-          <span class="t"><Icon n="note" />Skills</span>{nSkill > 0 && <span class="count">{nSkill}</span>}
-        </button>
-        <button class={view.value === 'routines' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('routines')) drawer.value = false; }}>
-          <span class="t"><Icon n="clock" />Routines</span>{nRout > 0 && <span class="count">{nRout}</span>}
-        </button>
-        <button class={view.value === 'tasks' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('tasks')) drawer.value = false; }}>
-          <span class="t"><Icon n="kanban" />Tasks</span>
-        </button>
-        <button class={view.value === 'memory' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('memory')) drawer.value = false; }}>
-          <span class="t"><Icon n="book" />Memory</span>
-        </button>
-        <button class={view.value === 'improve' ? 'item on' : 'item'} type="button" onClick={async () => { if (await go('improve')) drawer.value = false; }}>
-          <span class="t"><Icon n="refresh" />Improve</span>{improve.value.pending.length > 0 && <span class="count">{improve.value.pending.length}</span>}
-        </button>
-      </nav>
+      <div class="shead">
+        <span class="wordmark">daedalus</span>
+        <button class="ico" type="button" aria-label="New chat" title="New chat" onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(); } }}><Icon n="plus" /></button>
+      </div>
       <div class="slist">
         {groups.map((g) => {
           const list = g.list, open = isOpen(g.key);
@@ -105,127 +108,6 @@ function Sidebar() {
         })}
       </div>
     </aside>
-  );
-}
-
-function Header() {
-  const st = chatId.value && conn.value !== 'open' ? conn.value : '';
-  return (
-    <header>
-      <button class="btn burger" type="button" aria-label="Chats" onClick={() => (drawer.value = !drawer.value)}><Icon n="menu" /></button>
-      <h1>Daedalus</h1>
-      {st && <span class={'status ' + st} role="status" aria-label={st} title={st} />}
-      <button class="ico" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings" onClick={() => (modalOpen.value = true)}><Icon n="settings" /></button>
-    </header>
-  );
-}
-
-// Choices can be tapped until the user has answered.
-function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { body, choices } = splitChoices(text);
-  const html = md(body);
-  useEffect(() => { drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
-  return (
-    <div class="msg bot">
-      <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
-      {choices.length > 0 && <div class="choices">
-        {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}
-      </div>}
-    </div>
-  );
-}
-
-// The board cards this chat created, with where each one is now.
-function ChatTasks() {
-  const mine = tasks.value.filter((t) => t.origin === chatId.value && t.lane !== 'concluded');
-  if (!mine.length) return null;
-  return (
-    <ul class="ctasks" aria-label="Cards from this chat">
-      {mine.map((t) => {
-        const busy = chats.value.find((c) => c.id === t.chat)?.running;
-        return (
-          <li><button type="button" class={busy ? 'btn busy' : 'btn'} title={t.error ?? t.title} onClick={() => go('tasks')}>
-            <b>TASK-{t.id.slice(0, 4).toUpperCase()}</b><span class="t">{t.title}</span>
-            <span class={t.error ? 'chip err' : 'chip'}>{t.error ? 'Failed' : LANES.find(([l]) => l === t.lane)![1]}</span>
-          </button></li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function Log() {
-  const ref = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const list = items.value;
-  // consecutive tool calls collapse into one group
-  const groups = list.reduce<(Item | Item[])[]>((a, i) => { const l = a[a.length - 1]; if (i.kind !== 'tool') a.push(i); else if (Array.isArray(l)) l.push(i); else a.push([i]); return a; }, []);
-  const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
-  useLayoutEffect(follow, [list, chatId.value]);
-  const lastUser = list.findLastIndex((i) => i.kind === 'user');
-  useEffect(() => { stick.current = true; }, [chatId.value]);
-  return (
-    <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
-      onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-      {!list.length && <div class="empty"><Icon n="terminal" /><div>Start a conversation</div><div class="hint">{chatMeta.value.agent?.name ?? 'Daedalus'} is ready.</div></div>}
-      {groups.map((g) => {
-        if (!Array.isArray(g)) {
-          if (g.kind === 'bot') return <Bot text={g.text} open={!running.value && list.indexOf(g) > lastUser} drawn={follow} />;
-          if (g.kind === 'user') return <div class="msg user">{g.text}</div>;
-          if (g.kind === 'note') return <div class="lognote">{g.text}</div>;
-          return <div class="callout" role="alert">{g.text}</div>;
-        }
-        return (
-          <details class="tools">
-            <summary><Icon n="chevron" /><Icon n="terminal" />{g.length} tool {g.length === 1 ? 'call' : 'calls'}<span class="cmd">{g[g.length - 1].text.replace(/^[^:]*: /, '').split('\n')[0]}</span></summary>
-            {g.map((i) => {
-              const k = i.text.indexOf(': '), name = k < 0 ? i.text : i.text.slice(0, k), cmd = k < 0 ? '' : i.text.slice(k + 2);
-              return (
-                <details class="tool">
-                  <summary><b>{name}</b><span class="cmd">{cmd.split('\n')[0]}</span></summary>
-                  <pre>{cmd}</pre>
-                </details>
-              );
-            })}
-          </details>
-        );
-      })}
-      {running.value && list[list.length - 1]?.kind !== 'bot' && <div class="typing" aria-label="Working"><i /><i /><i /></div>}
-    </div>
-  );
-}
-
-function Composer() {
-  const [text, setText] = useState('');
-  const m = chatMeta.value;
-  const chips = [m.agent?.name, engines.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
-  const ctx = events.value.findLast((e) => e.type === 'context');
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; } }, [text]);
-  const submit = () => {
-    const p = text.trim();
-    if (!p || running.value) return;
-    setText('');
-    send(p);
-  };
-  return (
-    <form class="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <div class="cbox">
-        <label for="prompt" hidden>Message</label>
-        <textarea id="prompt" ref={box} rows={1} value={text} placeholder={`Message ${m.agent?.name ?? 'Daedalus'}`}
-          onInput={(e) => setText(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }} />
-        <div class="cbar">
-          <div class="cmeta">{chips.map((c) => <span class="cchip">{c}</span>)}
-            {ctx?.type === 'context' && <span class="cchip" title={`${ctx.used.toLocaleString()} of ${ctx.window.toLocaleString()} tokens. Older messages are summarised automatically near the limit.`}>{Math.round((ctx.used / ctx.window) * 100)}% context</span>}
-          </div>
-          {running.value
-            ? <button class="ico send stop" type="button" aria-label="Stop" title="Stop" onClick={() => stop()}><Icon n="stop" /></button>
-            : <button class="ico send" type="submit" aria-label="Send" title="Send" disabled={!text.trim()}><Icon n="send" /></button>}
-        </div>
-      </div>
-    </form>
   );
 }
 
@@ -359,13 +241,14 @@ function ConfirmDialog({ ask }: { ask: Ask }) {
 
 export function App() {
   useEffect(() => { init(); }, []);
+  const chat = view.value === 'chat';
   return (
     <>
-      <Header />
-      <div class="body">
-        <Sidebar />
-        {drawer.value && <div class="scrim" onClick={() => (drawer.value = false)} />}
-        <main class={view.value === 'chat' ? '' : 'wide'}>
+      <div class={chat ? 'shell chatting' : 'shell'}>
+        <Rail />
+        {chat && <Sidebar />}
+        {chat && drawer.value && <div class="scrim" onClick={() => (drawer.value = false)} />}
+        <main class={chat ? 'chat' : ''} key={view.value}>
           {view.value === 'agents' ? <AgentsPage />
             : view.value === 'connectors' ? <ConnectorsPage />
             : view.value === 'skills' ? <SkillsPage />
@@ -373,16 +256,14 @@ export function App() {
             : view.value === 'routines' ? <RoutinesPage />
             : view.value === 'tasks' ? <TasksPage />
             : view.value === 'improve' ? <ImprovePage />
-            : <>
-              <Log />
-              <ChatTasks />
-              <Composer />
-            </>}
+            : <ChatView />}
         </main>
       </div>
       <SettingsModal />
+      <Palette />
       <Toaster />
       {pendingAsk.value && <ConfirmDialog key={pendingAsk.value.id} ask={pendingAsk.value} />}
+      <Snow />
     </>
   );
 }

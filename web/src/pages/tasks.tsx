@@ -41,7 +41,7 @@ export function TasksPage() {
           const list = tasks.value.filter((t) => t.lane === lane);
           const closed = lane === 'concluded' && !open;
           return (
-            <div class={(over === lane ? 'lane over' : 'lane') + (closed ? ' closed' : '')} onDragOver={(e) => { e.preventDefault(); setOver(lane); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(''); }} onDrop={(e) => drop(lane, e)}>
+            <div data-lane={lane} class={(over === lane ? 'lane over' : 'lane') + (closed ? ' closed' : '')} onDragOver={(e) => { e.preventDefault(); setOver(lane); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(''); }} onDrop={(e) => drop(lane, e)}>
               <div class="lhead"><span class="lname">{label}</span><span class="count">{list.length}</span><span class="grow" />
                 {lane === 'concluded'
                   ? <button class="ico" type="button" aria-expanded={open} aria-label={open ? 'Collapse Concluded' : 'Expand Concluded'} onClick={() => setOpen(!open)}><span class={open ? 'chev open' : 'chev'}><Icon n="chevron" /></span></button>
