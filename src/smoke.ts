@@ -20,6 +20,9 @@ import { splitChoices } from "../web/src/choices.js";
 import { groupOpen } from "../web/src/groups.js";
 import { sortAgents } from "../web/src/order.js";
 import type { Engine } from "./engines/types.js";
+import { pi } from "./engines/pi.js";
+import { fileURLToPath } from "node:url";
+import { setEngineConfig } from "./core/config.js";
 import { selectKey } from "../web/src/select.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
@@ -420,5 +423,30 @@ assert.equal(groupOpen(new Map([["coder", true]]), "coder", "coder"), true);
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
 assert.ok((await waitIdle(who)).events.some((e: { text?: string }) => e.text?.includes(`This chat's id is ${who};`)));
+// pi hands connectors to the model (found with tool_search, then called) and stops their processes afterwards
+const toolsSeen: string[] = [];
+let toolResults: string[] = [];
+const llm = createServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => {
+  if (req.url!.endsWith("/models")) return void res.end(JSON.stringify({ data: [{ id: "m" }] }));
+  const j = JSON.parse(b);
+  toolsSeen.push((j.tools ?? []).map((t: any) => t.function.name).join(","));
+  toolResults = j.messages.filter((m: any) => m.role === "tool").map((m: any) => JSON.stringify(m.content));
+  const tool = (name: string, args: object) => ({ tool_calls: [{ index: 0, id: "c" + toolsSeen.length, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+  const delta = toolResults.length === 0 ? tool("tool_search", { query: "ping" }) : toolResults.length === 1 ? tool("mcp__fake_svc__ping", {}) : { content: "done" };
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: "tool_calls" in delta ? "tool_calls" : "stop" }])
+    res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`);
+  res.end("data: [DONE]\n\n");
+}); }).listen(0, "127.0.0.1");
+await new Promise((r) => llm.once("listening", r));
+setEngineConfig("pi", { endpoints: [{ name: "fk", baseUrl: `http://127.0.0.1:${(llm.address() as { port: number }).port}/v1`, apiKey: "k", api: "openai-completions" }] });
+const mark = join(DATA, "mcp-exit");
+const fakeConnector = { id: "fake-svc", name: "f", enabled: true, type: "stdio" as const, command: process.execPath, args: [fileURLToPath(new URL("./smoke-mcp.mjs", import.meta.url))], env: { MARK: mark }, url: "", headers: {} };
+for await (const ev of pi.run({ chatId: "p", prompt: "ping it", cwd: DATA, model: "fk/m", systemPrompt: "x", signal: new AbortController().signal, connectors: [fakeConnector] })) assert.notEqual(ev.type, "error");
+assert.deepEqual(toolsSeen.slice(0, 2), ["bash,tool_search", "bash,tool_search,mcp__fake_svc__ping"]);
+assert.ok(toolResults[1].includes("PONG-42"));
+for (let i = 0; i < 100 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 20));
+assert.ok(existsSync(mark));
+llm.close();
 console.log("smoke ok");
 srv.close(); process.exit(0);

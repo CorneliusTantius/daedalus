@@ -1,7 +1,7 @@
-import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getApiKey, getEngineConfig, getEngineEnv, type Endpoint } from "../core/config.js";
+import { getApiKey, getEngineConfig, getEngineEnv, type Connector, type Endpoint } from "../core/config.js";
 import { engineDir } from "../core/paths.js";
 import type { AgentEvent, Engine, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
 
@@ -59,6 +59,13 @@ async function setup() {
   return { modelRuntime, errors };
 }
 
+// Only Daedalus's connectors, never pi's mcp.json. Deferred: a tool is declared once tool_search finds it, so a big server costs little.
+const connectorExtensions = (list: Connector[]) => !list.length ? [] : [createToolSearchExtension(), createMcpExtension({
+  loadConfig: () => ({ errors: [], autoEnableCodemode: false, servers: list.map((c) => ({ name: c.id, source: "daedalus", scope: "extension" as const,
+    config: { exposure: "deferred" as const, ...(c.type === "http" ? { url: c.url, headers: c.headers } : { command: c.command, args: c.args, env: c.env }) } })) }),
+  openUrl: () => {}, // signing in happens on the Connectors page, never a browser on the server
+})];
+
 async function getSession(o: RunOptions): Promise<AgentSession> {
   const { modelRuntime, errors } = await setup();
   let model;
@@ -76,17 +83,20 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
   const sessionManager = o.session ? SessionManager.open(o.session, sessionDir, o.cwd) : SessionManager.create(o.cwd, sessionDir);
   // Replace pi's default prompt; no AGENTS.md/CLAUDE.md, skills, extensions or templates. " " because "" would fall back to pi's default.
   const resourceLoader = new DefaultResourceLoader({ cwd: o.cwd, agentDir, systemPrompt: o.systemPrompt || " ", appendSystemPrompt: [],
-    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true });
+    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, extensionFactories: connectorExtensions(o.connectors ?? []) });
   await resourceLoader.reload();
-  return (await createAgentSession({ cwd: o.cwd, agentDir, modelRuntime, sessionManager, resourceLoader, tools: ["bash"],
-    ...(model && { model }), ...(o.thinking && { thinkingLevel: o.thinking }) })).session;
+  const { session } = await createAgentSession({ cwd: o.cwd, agentDir, modelRuntime, sessionManager, resourceLoader,
+    tools: o.connectors?.length ? ["bash", "tool_search", "mcp__*"] : ["bash"],
+    ...(model && { model }), ...(o.thinking && { thinkingLevel: o.thinking }) });
+  if (o.connectors?.length) await session.bindExtensions({}); // starts the connections
+  return session;
 }
 
 export const pi: Engine = {
   id: "pi",
   label: "Pi",
   systemPrompt: "replace",
-  connectors: false, // pi has createMcpExtension, but wiring it (tools allowlist, exposure) is untested; see report
+  connectors: true,
   thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"], // pi clamps per model
   auth: { account: "Pi login" }, // keys are per provider: see catalog()
   importSources: [{ label: "Pi login", from: ".pi/agent/auth.json", to: "auth.json" }],
@@ -116,9 +126,9 @@ export const pi: Engine = {
     const q: AgentEvent[] = [];
     let wake: (() => void) | undefined;
     const push = (e: AgentEvent) => { q.push(e); wake?.(); };
-    let unsub = () => {};
+    let unsub = () => {}, session: AgentSession | undefined;
     try {
-      const s = await getSession(o);
+      const s = (session = await getSession(o));
       const onAbort = () => void s.abort();
       o.signal.addEventListener("abort", onAbort, { once: true });
       unsub = s.subscribe((e) => {
@@ -149,6 +159,9 @@ export const pi: Engine = {
       yield { type: "error", message: String(err?.message ?? err) };
     } finally {
       unsub();
+      // closes connector connections and stops the local servers it started
+      await session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }).catch(() => {});
+      session?.dispose();
     }
   },
 };
