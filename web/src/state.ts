@@ -1,4 +1,5 @@
 import { signal, computed } from '@preact/signals';
+import { toastError } from './toast';
 
 export type ChatEvent =
   | { type: 'user'; text: string }
@@ -51,8 +52,6 @@ export function go(v: View) {
   guard.dirty = false; view.value = v;
   return true;
 }
-export const notice = signal('');
-
 export class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -145,7 +144,7 @@ export async function init() {
     // the board changes on its own while agents hand cards on, so it refreshes faster
     if (!boardPoll) boardPoll = setInterval(() => { if (view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
   } catch (e) {
-    notice.value = String((e as Error).message);
+    toastError(e);
   }
 }
 
@@ -155,9 +154,8 @@ export async function send(prompt: string) {
   if (!id) return;
   try {
     await api(`/chats/${id}/messages`, 'POST', { prompt });
-    notice.value = '';
     refreshChats().catch(() => {});
-  } catch (e) { notice.value = (e as Error).message; }
+  } catch (e) { toastError(e); }
 }
 
 export const stop = () => chatId.value && api(`/chats/${chatId.value}/stop`, 'POST').catch(() => {});

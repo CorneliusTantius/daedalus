@@ -1,5 +1,6 @@
 import "./smoke-home.js"; // keep first: the test must never touch the real ~/.daedalus
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { createServer, request } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -15,6 +16,7 @@ import { sharedLoginEnv } from "./engines/claude-login.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import type { Engine } from "./engines/types.js";
+import { toast, toasts, dismiss } from "../web/src/toast.js";
 
 const fake: Engine = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
@@ -344,5 +346,16 @@ assert.equal(await from({ host: "evil.example", origin: "http://evil.example" })
 assert.equal(await from({ host: "evil.example" }, "GET"), 403);
 assert.equal(await from({ host: "box.tail1234.ts.net", origin: "https://box.tail1234.ts.net" }), 200);
 assert.equal(await from({ host: "127.0.0.1:1", origin: "https://box.ts.net", "x-forwarded-host": "box.ts.net" }), 200);
+// web toasts: newest last; errors outlast the others and can be closed early
+mock.timers.enable({ apis: ["setTimeout"] });
+toast("saved", "ok"); toast("broke", "err"); toast("closed", "err"); toast("note");
+const shown = () => toasts.value.map((t) => t.message);
+assert.deepEqual(shown(), ["saved", "broke", "closed", "note"]);
+dismiss(toasts.value[2].id);
+mock.timers.tick(4000);
+assert.deepEqual(shown(), ["broke"]);
+mock.timers.tick(2000);
+assert.deepEqual(shown(), []);
+mock.timers.reset();
 console.log("smoke ok");
 srv.close(); process.exit(0);

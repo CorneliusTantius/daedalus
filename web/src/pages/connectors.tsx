@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { connectors, oauthIds, oauthSignIn, oauthSignOut, saveConnectors, type Connector } from '../state';
 import { KV } from '../kv';
+import { toastError } from '../toast';
 import { Field, ListPage, Sec, Switch } from '../ui';
 
 // Form shape: args as one line, env/headers as rows; `key` identifies a row before a new connector has an id.
@@ -20,11 +21,10 @@ const toConnector = (r: Row, taken: Set<string>): Connector => {
 export function ConnectorsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState('');
-  const [err, setErr] = useState('');
   const [oid, setOid] = useState('');
   const [osec, setOsec] = useState('');
   const [busy, setBusy] = useState(false);
-  const onOpen = () => { const r = connectors.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); setErr(''); };
+  const onOpen = () => { const r = connectors.value.map(toRow); setRows(r); setSel(r[0]?.key ?? ''); };
   const cur = rows.find((r) => r.key === sel);
   const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
   const add = () => {
@@ -48,14 +48,13 @@ export function ConnectorsPage() {
       // keep the same connector selected: new rows got their id as key
       const i = rows.findIndex((r) => r.key === sel);
       setSel(fresh[i]?.key ?? fresh[0]?.key ?? '');
-      setErr('');
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+    } catch (x) { toastError(x); } finally { setBusy(false); }
   };
 
   return (
     <ListPage id="conn" title="Connectors" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={rows.map((r) => ({ key: r.key, title: r.name || r.id || 'Untitled', sub: r.type === 'http' ? r.url : r.command, on: r.enabled }))}
-      addLabel="Add connector" onAdd={add} dirty={dirty} busy={busy} err={err} onSave={save}
+      addLabel="Add connector" onAdd={add} dirty={dirty} busy={busy} onSave={save}
       empty="No connectors yet.">
       {cur && <>
         <div class="phead">
@@ -97,13 +96,13 @@ export function ConnectorsPage() {
           </Sec>
           <Sec title="Sign in">
             {cur.id && oauthIds.value.includes(cur.id) ? (
-              <div class="inline signed"><span class="chip ok">Signed in</span><button class="btn" type="button" onClick={() => oauthSignOut(cur.id).catch((x) => setErr(x.message))}>Sign out</button></div>
+              <div class="inline signed"><span class="chip ok">Signed in</span><button class="btn" type="button" onClick={() => oauthSignOut(cur.id).catch(toastError)}>Sign out</button></div>
             ) : !cur.id ? <p class="hint">Save the connector first.</p> : <>
               <div class="cols">
                 <div><label for="ocid">Client ID</label><input id="ocid" value={oid} placeholder="Optional" autocomplete="off" onInput={(e) => setOid(e.currentTarget.value)} /></div>
                 <div><label for="ocsec">Client secret</label><input id="ocsec" type="password" value={osec} placeholder="Optional" autocomplete="off" onInput={(e) => setOsec(e.currentTarget.value)} /></div>
               </div>
-              <button class="btn" type="button" disabled={!cur.url || dirty} onClick={() => { setErr(''); oauthSignIn(cur.id, oid, osec).catch((x) => setErr(x.message)); }}>Sign in with OAuth</button>
+              <button class="btn" type="button" disabled={!cur.url || dirty} onClick={() => oauthSignIn(cur.id, oid, osec).catch(toastError)}>Sign in with OAuth</button>
             </>}
           </Sec>
           <Sec title="Headers">
