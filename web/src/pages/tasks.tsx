@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { LANES, addTask, boardSettings, chats, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
 import { Icon } from '../icons';
+import { md } from '../md';
 
 const CONCLUDE = 'Conclude this card? Its worktrees are removed (kept if they have uncommitted changes or the agent is still running) and merged task branches are deleted.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
@@ -95,63 +96,102 @@ function AddBox({ lane, done, fail }: { lane: Lane; done: () => void; fail: (e: 
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') done(); }} onBlur={submit} />;
 }
 
+// The card opened up, laid out like a Jira issue: title and description on the left, status and details on the right.
 function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail: (e: unknown) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
+  const [writing, setWriting] = useState(false); // description shows as text until clicked
+  const descRef = useRef<HTMLTextAreaElement>(null);
   const [lane, setLane] = useState<Lane>(task.lane);
   const [agent, setAgent] = useState(task.agent);
   const [repos, setRepos] = useState(task.repos);
   const [found, setFound] = useState<{ root: string; repos: string[] }>({ root: '', repos: [] });
   const locked = !!task.workdir; // worktrees exist, so the repos can't change any more
+  const live = tasks.value.find((t) => t.id === task.id) ?? task; // run state keeps up while the card is open
+  const running = !!live.chat && !!chats.value.find((c) => c.id === live.chat)?.running;
+  const dirty = title !== task.title || description !== task.description || lane !== task.lane || agent !== task.agent
+    || repos.length !== task.repos.length || repos.some((r) => !task.repos.includes(r));
   useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => descRef.current?.focus(), [writing]);
   useEffect(() => { getRepos(agent).then(setFound).catch(() => setFound({ root: '', repos: [] })); }, [agent]);
-  const save = (e: Event) => {
-    e.preventDefault();
+  const save = () => {
     if (!title.trim()) return;
     if (lane === 'concluded' && task.lane !== 'concluded' && !confirm(asking(task))) return;
     updateTask(task.id, { title: title.trim(), description, lane, agent, ...(locked ? {} : { repos: repos.filter((r) => found.repos.includes(r)) }) }).catch(fail);
     close();
   };
+  const remove = () => { if (!confirm('Delete this card?')) return; removeTask(task.id).catch(fail); close(); };
   const shown = locked ? task.repos : found.repos;
+  const repoName = (r: string) => (r === '.' ? 'Workspace' : r);
   return (
-    <dialog ref={ref} class="taskdlg" onClose={close}>
-      <form onSubmit={save}>
-        <label for="ttitle">Title</label>
-        <input id="ttitle" value={title} autocomplete="off" onInput={(e) => setTitle(e.currentTarget.value)} />
-        <label for="tdesc">Description</label>
-        <textarea id="tdesc" rows={6} value={description} onInput={(e) => setDescription(e.currentTarget.value)} />
-        <label for="tlane">Status</label>
-        <select id="tlane" value={lane} onChange={(e) => setLane(e.currentTarget.value as Lane)}>
-          {LANES.map(([v, l]) => <option value={v}>{l}</option>)}
-        </select>
-        <label for="tagent">Agent</label>
-        <select id="tagent" value={agent} onChange={(e) => setAgent(e.currentTarget.value)}>
-          <option value="">Default agent</option>
-          {settings.value.agents.map((a) => <option value={a.id}>{a.name}</option>)}
-        </select>
-        {shown.length > 0 && <>
-          <label>Repos</label>
-          <ul class="checks" aria-label="Repos">
-            {shown.map((r) => (
-              <li><label class="wsitem">
-                <input type="checkbox" disabled={locked} checked={repos.includes(r)} onChange={(e) => setRepos(e.currentTarget.checked ? [...repos, r] : repos.filter((x) => x !== r))} />
-                <span class="t">{r === '.' ? 'Workspace' : r}</span>
-              </label></li>
-            ))}
-          </ul>
-        </>}
-        {task.chat && <div class="inline" style="margin-top:.75rem">
-          <button class="btn" type="button" onClick={() => { close(); if (go('chat')) openChat(task.chat!); }}>Open chat</button>
-          <button class="btn" type="button" onClick={() => { runTaskNow(task.id).catch(fail); close(); }}>Run again</button>
-        </div>}
-        <div class="row">
-          <button class="btn danger" type="button" onClick={() => { removeTask(task.id).catch(fail); close(); }}>Delete</button>
+    // a click on the backdrop closes the card, unless that would throw away changes
+    <dialog ref={ref} class="taskdlg" aria-labelledby="tkey" onClose={close} onMouseDown={(e) => { if (e.target === e.currentTarget && !dirty) close(); }}>
+      <div class="issue">
+        <div class="ihead">
+          <span id="tkey" class="ikey"><Icon n="kanban" />TASK-{task.id.slice(0, 4).toUpperCase()}</span>
           <span class="grow" />
-          <button class="btn" type="button" onClick={close}>Cancel</button>
-          <button class="btn primary" type="submit" disabled={!title.trim()}>Save</button>
+          <button class="ico" type="button" aria-label="Delete card" title="Delete card" onClick={remove}><Icon n="trash" /></button>
+          <button class="ico" type="button" aria-label="Close" title="Close" autofocus onClick={close}><Icon n="x" /></button>
         </div>
-      </form>
+        <div class="ibody">
+          <div class="imain">
+            <div class="ititle" data-value={title}>
+              <textarea rows={1} aria-label="Title" value={title} onInput={(e) => setTitle(e.currentTarget.value.replace(/\n/g, ' '))}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (dirty) save(); } }} />
+            </div>
+            <div class="isect"><h3>Description</h3>
+              {!writing && <button class="ico" type="button" aria-label="Edit description" title="Edit description" onClick={() => setWriting(true)}><Icon n="pencil" /></button>}
+            </div>
+            {writing
+              ? <textarea class="idesc" aria-label="Description" rows={10} value={description} ref={descRef} onInput={(e) => setDescription(e.currentTarget.value)} />
+              : description.trim()
+                // clicking the text edits it, but links still open and selecting text still works
+                ? <div class="idesc md" onClick={(e) => { if (!(e.target as Element).closest('a') && !getSelection()?.toString()) setWriting(true); }} dangerouslySetInnerHTML={{ __html: md(description, true) }} />
+                : <button class="idesc" type="button" onClick={() => setWriting(true)}>Add a description…</button>}
+          </div>
+          <div class="iside">
+            <select class={'istatus ' + lane} aria-label="Status" value={lane} onChange={(e) => setLane(e.currentTarget.value as Lane)}>
+              {LANES.map(([v, l]) => <option value={v}>{l}</option>)}
+            </select>
+            {running && <span class="work"><i />Agent working</span>}
+            {live.error && <div class="iflag err">{live.error}</div>}
+            {live.warn && <div class="iflag">{live.warn}</div>}
+            <div class="idetails">
+              <h3>Details</h3>
+              <label for="tagent">Assignee</label>
+              <select id="tagent" value={agent} onChange={(e) => setAgent(e.currentTarget.value)}>
+                <option value="">Default agent</option>
+                {settings.value.agents.map((a) => <option value={a.id}>{a.name}</option>)}
+              </select>
+              {shown.length > 0 && <>
+                <span class="ilabel">Repos</span>
+                {locked
+                  ? <div class="crepos">{shown.map((r) => <span>{repoName(r)}</span>)}</div>
+                  : <ul class="checks" aria-label="Repos">
+                    {shown.map((r) => (
+                      <li><label class="wsitem">
+                        <input type="checkbox" checked={repos.includes(r)} onChange={(e) => setRepos(e.currentTarget.checked ? [...repos, r] : repos.filter((x) => x !== r))} />
+                        <span class="t">{repoName(r)}</span>
+                      </label></li>
+                    ))}
+                  </ul>}
+              </>}
+              <span class="ilabel">Created</span>
+              <span>{new Date(task.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+            </div>
+            {live.chat && <div class="inline">
+              <button class="btn" type="button" onClick={() => { close(); if (go('chat')) openChat(live.chat!); }}>Open chat</button>
+              <button class="btn" type="button" disabled={running} onClick={() => { runTaskNow(task.id).catch(fail); close(); }}>Run again</button>
+            </div>}
+          </div>
+        </div>
+        {dirty && <div class="row">
+          <span class="hint grow">Unsaved changes</span>
+          <button class="btn" type="button" onClick={close}>Cancel</button>
+          <button class="btn primary" type="button" disabled={!title.trim()} onClick={save}>Save</button>
+        </div>}
+      </div>
     </dialog>
   );
 }

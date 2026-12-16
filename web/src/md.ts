@@ -5,4 +5,5 @@ import DOMPurify from 'dompurify';
 DOMPurify.addHook('afterSanitizeAttributes', (n) => {
   if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
 });
-export const md = (s: string) => DOMPurify.sanitize(marked.parse(s, { async: false }) as string);
+// breaks: keep single newlines, for text people typed by hand
+export const md = (s: string, breaks = false) => DOMPurify.sanitize(marked.parse(s, { async: false, breaks }) as string);
