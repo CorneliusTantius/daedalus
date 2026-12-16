@@ -46,6 +46,11 @@ const firstAgent = (await (await call("/api/settings")).json()).defaultAgent;
 assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
 assert.equal((await call("/api/routines", "PUT", { routines: [] })).status, 200);
 
+// same for saving a sign-in (signOut writes oauth.json the same way sign-in does)
+rmSync(DATA, { recursive: true, force: true });
+signOut("none");
+assert.ok(existsSync(join(DATA, "oauth.json")));
+
 // run persists to jsonl
 const { id } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).status, 400);
