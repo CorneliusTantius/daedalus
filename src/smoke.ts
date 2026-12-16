@@ -447,6 +447,9 @@ assert.deepEqual(toolsSeen.slice(0, 2), ["bash,tool_search", "bash,tool_search,m
 assert.ok(toolResults[1].includes("PONG-42"));
 for (let i = 0; i < 100 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 20));
 assert.ok(existsSync(mark));
+// chat review reads an untrusted transcript, so with noTools nothing is offered, connectors included
+for await (const ev of pi.run({ chatId: "r", prompt: "review", cwd: DATA, model: "fk/m", systemPrompt: "x", noTools: true, signal: new AbortController().signal, connectors: [fakeConnector] })) if (ev.type === "done") break;
+assert.equal(toolsSeen.at(-1), "");
 llm.close();
 console.log("smoke ok");
 srv.close(); process.exit(0);

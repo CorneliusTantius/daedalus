@@ -81,14 +81,15 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
     await modelRuntime.setRuntimeApiKey(model?.provider ?? "anthropic", key);
   const sessionDir = join(agentDir, "sessions");
   const sessionManager = o.session ? SessionManager.open(o.session, sessionDir, o.cwd) : SessionManager.create(o.cwd, sessionDir);
+  const connectors = o.noTools ? [] : o.connectors ?? [];
   // Replace pi's default prompt; no AGENTS.md/CLAUDE.md, skills, extensions or templates. " " because "" would fall back to pi's default.
   const resourceLoader = new DefaultResourceLoader({ cwd: o.cwd, agentDir, systemPrompt: o.systemPrompt || " ", appendSystemPrompt: [],
-    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, extensionFactories: connectorExtensions(o.connectors ?? []) });
+    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, extensionFactories: connectorExtensions(connectors) });
   await resourceLoader.reload();
   const { session } = await createAgentSession({ cwd: o.cwd, agentDir, modelRuntime, sessionManager, resourceLoader,
-    tools: o.connectors?.length ? ["bash", "tool_search", "mcp__*"] : ["bash"],
+    tools: o.noTools ? [] : connectors.length ? ["bash", "tool_search", "mcp__*"] : ["bash"], // [] is no tool at all
     ...(model && { model }), ...(o.thinking && { thinkingLevel: o.thinking }) });
-  if (o.connectors?.length) await session.bindExtensions({}); // starts the connections
+  if (connectors.length) await session.bindExtensions({}); // starts the connections
   return session;
 }
 
@@ -97,6 +98,7 @@ export const pi: Engine = {
   label: "Pi",
   systemPrompt: "replace",
   connectors: true,
+  noTools: true,
   thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"], // pi clamps per model
   auth: { account: "Pi login" }, // keys are per provider: see catalog()
   importSources: [{ label: "Pi login", from: ".pi/agent/auth.json", to: "auth.json" }],

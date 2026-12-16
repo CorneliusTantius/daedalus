@@ -28,6 +28,9 @@ export const lockdown = {
   skills: { include_instructions: false },
 };
 
+// Chat review reads an untrusted transcript: the shell goes too, and the sandbox cannot write in case anything is left.
+const NO_SHELL = { ...lockdown.features, shell_tool: false, unified_exec: false };
+
 // model_instructions_file replaces Codex's built-in prompt. It must be non-empty, so "" becomes a lone ".".
 function promptFile(text: string) {
   const f = join(engineDir("codex"), "system-prompt.md");
@@ -46,13 +49,13 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   const key = getApiKey("codex");
   // CODEX_HOME keeps state out of ~/.codex; with no key, auth.json under it (from `CODEX_HOME=<dir> codex login`) is used.
   const env = { ...process.env, ...getEngineEnv("codex"), CODEX_HOME: engineDir("codex") } as Record<string, string>;
-  const codex = new Codex({ env, config: { ...lockdown, mcp_servers: mcpServers(opts), model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
+  const codex = new Codex({ env, config: { ...lockdown, ...(opts.noTools && { features: NO_SHELL }), mcp_servers: opts.noTools ? {} : mcpServers(opts), model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
   const threadOpts = {
     workingDirectory: opts.cwd,
     model: opts.model,
     ...(opts.thinking && opts.thinking !== "off" ? { modelReasoningEffort: opts.thinking } : {}),
     webSearchMode: "disabled" as const,
-    sandboxMode: "workspace-write" as const,
+    sandboxMode: opts.noTools ? "read-only" as const : "workspace-write" as const,
     approvalPolicy: "never" as const,
     skipGitRepoCheck: true,
   };
@@ -79,6 +82,6 @@ const models = async () => [
   { id: "gpt-5", label: "GPT-5" },
 ];
 
-export const codex: Engine = { id: "codex", systemPrompt: "replace", connectors: true, label: "Codex", run, models,
+export const codex: Engine = { id: "codex", systemPrompt: "replace", connectors: true, noTools: true, label: "Codex", run, models,
   auth: { account: "ChatGPT account", key: { label: "OpenAI API key", hint: "Starts with sk-. Billed per use, separately from a ChatGPT plan." } }, thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
   importSources: [{ label: "Codex login", from: ".codex/auth.json", to: "auth.json" }] };
