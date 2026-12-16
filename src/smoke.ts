@@ -139,6 +139,13 @@ assert.ok(moved.chat);
 const rc = await waitIdle(moved.chat);
 assert.ok(rc.events[0].text.includes("Ship it") && rc.events[0].text.includes("Review"));
 assert.equal((await call(`/api/tasks/${t3.id}`, "DELETE")).status, 204);
+// old chats follow an agent rename
+const cfg0 = await (await call("/api/settings")).json();
+const renamed = { ...cfg0, agents: cfg0.agents.map((a: { id: string }) => (a.id === agentId ? { ...a, name: "Renamed" } : a)) };
+assert.equal((await call("/api/settings", "PUT", renamed)).status, 200);
+assert.equal((await (await call("/api/chats")).json()).find((c: { id: string }) => c.id === moved.chat).agent.name, "Renamed");
+assert.equal((await (await call(`/api/chats/${moved.chat}`)).json()).agent.name, "Renamed");
+assert.equal((await call("/api/settings", "PUT", cfg0)).status, 200);
 await call("/api/lanes/review", "PUT", { run: false });
 assert.equal((await (await call("/api/tasks-settings")).json()).max, 5);
 assert.equal((await call("/api/tasks-settings", "PUT", { max: 0 })).status, 400);
