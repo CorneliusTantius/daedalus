@@ -108,7 +108,7 @@ export const runTask = (id: string, moved = false) => {
     const notes = t.comments.slice(-20).map((c) => `${c.by}: ${c.text}`).join("\n\n");
     const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}${notes ? `\n\nComments so far:\n${notes}` : ""}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. ${t.agent ? ` Your agent id is "${t.agent}".` : ""} The task-board skill shows how to update and comment on it.)`);
     if (err) throw new Error(err);
-    update(id, { chat, chats: [...new Set([...loadTasks().find((x) => x.id === id)!.chats, chat])], error: undefined });
+    update(id, { chat, chats: [...new Set([...loadTasks().find((x) => x.id === id)!.chats, chat])], error: undefined, told: undefined }); // a new run is news again
   } catch (e) { update(id, { error: (e as Error).message }); }
 };
 
