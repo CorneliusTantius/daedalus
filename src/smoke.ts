@@ -34,6 +34,12 @@ const call = (path: string, method = "GET", body?: unknown, h = H) =>
 const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c = await (await call(`/api/chats/${id}`)).json(); if (!c.running) return c; await new Promise((r) => setTimeout(r, 20)); } throw new Error("still running"); };
 
 
+// a fresh install has no data folder yet: adding a card must create it
+rmSync(DATA, { recursive: true, force: true });
+const first = await call("/api/tasks", "POST", { title: "First card" });
+assert.equal(first.status, 201);
+assert.equal((await call(`/api/tasks/${(await first.json()).id}`, "DELETE")).status, 204);
+
 // run persists to jsonl
 const { id } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).status, 400);
