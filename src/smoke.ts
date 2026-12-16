@@ -1,15 +1,17 @@
 import "./smoke-home.js"; // keep first: the test must never touch the real ~/.daedalus
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { DATA, engineDir } from "./core/paths.js";
+import { DATA, ENGINES, engineDir } from "./core/paths.js";
+
 import { setEngineResolver } from "./core/chats.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
+import { sharedLoginEnv } from "./engines/claude-login.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import type { Engine } from "./engines/types.js";
@@ -279,6 +281,21 @@ answer();
 assert.ok(!("Authorization" in ((await refreshing)[0].headers ?? {})));
 assert.deepEqual(await (await call("/api/oauth")).json(), []);
 tokenSrv.close();
+
+// an imported Claude login is shared with the user's own file, never copied: two copies would sign each other out
+const own = join(homedir(), ".claude", ".credentials.json");
+const ours = join(ENGINES, "claude", ".credentials.json");
+mkdirSync(join(homedir(), ".claude"));
+writeFileSync(own, "one");
+mkdirSync(join(ENGINES, "claude"), { recursive: true });
+writeFileSync(ours, "old copy"); // left by an earlier import
+for (let i = 0; i < 2; i++) assert.equal((await call("/api/engines/claude/import", "POST", {})).status, 200); // and again: re-import
+assert.equal(readlinkSync(ours), own);
+assert.deepEqual(sharedLoginEnv(), { CLAUDE_SECURESTORAGE_CONFIG_DIR: join(homedir(), ".claude") });
+assert.equal((await call("/api/engines/claude/logout", "POST", {})).status, 200);
+assert.ok(!existsSync(ours));
+assert.equal(readFileSync(own, "utf8"), "one"); // logging out here leaves Claude Code signed in
+assert.deepEqual(sharedLoginEnv(), {});
 
 // another website cannot write, and an unknown host name is refused
 const from = (headers: Record<string, string>, method = "POST") => new Promise<number>((done) => request(`${base}/api/chats`, { method, headers: { ...H, ...headers } }, (r) => { r.resume(); done(r.statusCode!); }).end(method === "POST" ? "{}" : undefined));

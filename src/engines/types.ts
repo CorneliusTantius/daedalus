@@ -32,6 +32,7 @@ export interface ImportSource {
   label: string; // shown in the UI, e.g. "Claude login"
   from: string;  // path relative to the user's home dir, e.g. ".claude/.credentials.json"
   to: string;    // path relative to dataDir(provider.id) where the provider will look for it
+  link?: boolean; // symlink instead of copy, for logins whose tokens rotate: a second copy gets signed out
 }
 
 // Interactive OAuth-style sign-in for a provider. One pending login at a time per provider.
