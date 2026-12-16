@@ -30,6 +30,7 @@ function Scope({ noun, items, value, set }: { noun: string; items: { id: string;
   );
 }
 
+// Engine, model and thinking level, on one row.
 function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
   const [models, setModels] = useState<{ id: string; label: string }[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,7 +52,12 @@ function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
   };
   useEffect(() => { setModels([]); setCustom(false); fetchModels(a.provider, a.model); }, [a.id, a.provider]);
   return (
-    <div class="cols">
+    <div class="cols run">
+      <div>
+        <label for="aprov">Engine</label>
+        <Select id="aprov" value={a.provider} onChange={(provider) => set({ ...a, provider, model: '', thinking: '' })}
+          options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
+      </div>
       <div>
         <label for="amodel">Model</label>
         <div class="inline">
@@ -88,7 +94,7 @@ export function AgentsPage() {
   const prov = engines.value.find((p) => p.id === cur?.provider);
   const add = () => {
     const d = s.agents.find((a) => a.id === s.defaultAgent);
-    const a: Agent = { id: 'agent-' + Math.random().toString(36).slice(2, 6), name: 'New agent', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', systemPrompt: '', cwd: '', connectors: null, skills: null };
+    const a: Agent = { id: 'agent-' + Math.random().toString(36).slice(2, 6), name: 'New agent', description: '', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', systemPrompt: '', cwd: '', connectors: null, skills: null };
     setS({ ...s, agents: [...s.agents, a] }); setSel(a.id);
   };
   const del = async () => {
@@ -114,7 +120,7 @@ export function AgentsPage() {
   const wsLabel = (w: string) => w || 'Home directory (~)';
   return (
     <ListPage id="agent" title="Agents" onOpen={onOpen} sel={sel} setSel={setSel}
-      entries={sortAgents(s.agents, s.defaultAgent).map((a) => ({ key: a.id, title: a.name || a.id, sub: [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
+      entries={sortAgents(s.agents, s.defaultAgent).map((a) => ({ key: a.id, title: a.name || a.id, sub: a.description || [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
       addLabel="New agent" onAdd={add} dirty={dirty} busy={busy} onSave={save} empty="No agents.">
       {cur && <>
         <div class="phead">
@@ -126,9 +132,8 @@ export function AgentsPage() {
           <Field id="aname" label="Name">
             <input id="aname" value={cur.name} autocomplete="off" onInput={(e) => set({ ...cur, name: e.currentTarget.value })} />
           </Field>
-          <Field id="aprov" label="Engine">
-            <Select id="aprov" value={cur.provider} onChange={(provider) => set({ ...cur, provider, model: '', thinking: '' })}
-              options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
+          <Field id="adesc" label="Description">
+            <input id="adesc" value={cur.description} autocomplete="off" maxLength={100} placeholder="[personal] what it does" onInput={(e) => set({ ...cur, description: e.currentTarget.value })} />
           </Field>
           <Models a={cur} set={set} />
         </Sec>

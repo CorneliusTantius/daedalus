@@ -13,7 +13,7 @@ export type ChatEvent =
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
 // cwd: '' = global workspace, '~' = home, else one of the workspaces; connectors/skills: allowed ids, null = every enabled one
-export interface Agent { id: string; name: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+export interface Agent { id: string; name: string; description: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 export interface Settings { cwd: string; workspaces: string[]; defaultAgent: string; agents: Agent[] }
 
 // UI state only; the backend owns everything authoritative.

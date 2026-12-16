@@ -13,7 +13,7 @@ export interface Endpoint { name: string; baseUrl: string; apiKey: string; api?:
 export interface EngineConfig { env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
 // thinking "" = provider default; systemPrompt "" = none; cwd "" = the global workspace, "~" = home, else one of `workspaces`;
 // connectors / skills: ids this agent may use, null = every enabled one.
-export interface Agent { id: string; name: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+export interface Agent { id: string; name: string; description: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 // An MCP server the agents can use. stdio = local command (command/args/env); http = remote server (url/headers). Unused fields stay empty.
 export interface Connector { id: string; name: string; enabled: boolean; type: "stdio" | "http"; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
 export const DEFAULT_AGENT = "daedalus"; // built-in agent: always present, can be edited but not deleted
@@ -56,9 +56,9 @@ export const loadConfig = (): Config => {
   const c: Config & { provider?: unknown; model?: unknown } = { ...defaults, ...raw };
   // Migration: older configs had a single provider/model; that becomes the built-in agent.
   if (!c.agents.some((a) => a.id === DEFAULT_AGENT))
-    c.agents = [{ id: DEFAULT_AGENT, name: "Daedalus", provider: typeof c.provider === "string" ? c.provider : "claude", model: typeof c.model === "string" ? c.model : "", thinking: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, cwd: "", connectors: null, skills: null }, ...c.agents];
+    c.agents = [{ id: DEFAULT_AGENT, name: "Daedalus", description: "", provider: typeof c.provider === "string" ? c.provider : "claude", model: typeof c.model === "string" ? c.model : "", thinking: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, cwd: "", connectors: null, skills: null }, ...c.agents];
   if (!c.agents.some((a) => a.id === c.defaultAgent)) c.defaultAgent = DEFAULT_AGENT;
-  c.agents = c.agents.map((a) => ({ ...a, systemPrompt: a.systemPrompt ?? (a.id === DEFAULT_AGENT ? DEFAULT_SYSTEM_PROMPT : ""), cwd: a.cwd ?? "", connectors: a.connectors ?? null, skills: a.skills ?? null }));
+  c.agents = c.agents.map((a) => ({ ...a, description: a.description ?? "", systemPrompt: a.systemPrompt ?? (a.id === DEFAULT_AGENT ? DEFAULT_SYSTEM_PROMPT : ""), cwd: a.cwd ?? "", connectors: a.connectors ?? null, skills: a.skills ?? null }));
   delete c.provider; delete c.model;
   return c;
 };
@@ -106,9 +106,9 @@ export const saveSettings = (s: Partial<Config>) => {
     }
     if (!seen.has(DEFAULT_AGENT)) throw new Error(`the built-in "${DEFAULT_AGENT}" agent cannot be removed`);
     const ids = (v: unknown, what: string) => { if (v == null) return null; if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Error(`bad ${what}`); return v as string[]; };
-    next.agents = s.agents.map(({ id, name, provider, model, thinking, systemPrompt, cwd, connectors, skills }) => {
+    next.agents = s.agents.map(({ id, name, description, provider, model, thinking, systemPrompt, cwd, connectors, skills }) => {
       if (cwd && cwd !== "~" && !next.workspaces.includes(cwd)) throw new Error(`agent ${id}: workspace is not in the Workspaces list`);
-      return { id, name: name.trim(), provider, model: model.trim(), thinking, systemPrompt, cwd: cwd ?? "", connectors: ids(connectors, "connectors"), skills: ids(skills, "skills") };
+      return { id, name: name.trim(), description: String(description ?? "").trim().slice(0, 100), provider, model: model.trim(), thinking, systemPrompt, cwd: cwd ?? "", connectors: ids(connectors, "connectors"), skills: ids(skills, "skills") };
     });
   }
   // a removed workspace falls back to the global one for agents that used it

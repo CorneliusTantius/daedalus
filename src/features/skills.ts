@@ -28,10 +28,11 @@ Create the agent with one HTTP call to this app (all agents run on the same serv
 
 1. List engines and their models: \`curl -s http://127.0.0.1:${loadConfig().port}/api/engines\`
 2. Create it (id = lowercase letters, digits, dashes; thinking may be ""; model "" = the engine's default). Optional: \"cwd\" (a folder from the workspaces list, "~" for home, default "" = the global one), \"connectors\" and \"skills\" (lists of ids the agent may use; leave out for all enabled):
-   \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/agents -H 'content-type: application/json' -d '{"id":"researcher","name":"Researcher","provider":"claude","model":"","thinking":"","systemPrompt":"..."}'\`
+   \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/agents -H 'content-type: application/json' -d '{"id":"researcher","name":"Researcher","description":"[personal] Researches questions","provider":"claude","model":"","thinking":"","systemPrompt":"..."}'\`
    Use a file or a heredoc for the JSON if the prompt is long or has quotes.
 3. A 201 reply means it exists. It never overwrites: a taken id returns 409, so pick another. Tell the user the new agent appears under + in the sidebar after they reload the page.
 
+The description is one short line shown in the agent list, "[area] what it does", with the area in brackets (the company or project, else personal).
 Write the systemPrompt as the finished instructions for that agent, from what the user asked for. Do not invent an engine or model; use ones from step 1.
 `,
 "create-routine": `---

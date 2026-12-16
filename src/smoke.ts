@@ -312,6 +312,11 @@ assert.ok(heard.length === 1 && heard[0].text.includes('"a": Done') && heard[0].
 await call(`/api/tasks/${k1.id}`, "DELETE");
 await call(`/api/tasks/${k2.id}`, "DELETE");
 
+// an agent's short description is trimmed and kept
+const { agents: was } = await (await call("/api/settings")).json();
+assert.equal((await call("/api/settings", "PUT", { agents: was.map((a: object, i: number) => (i ? a : { ...a, description: "  [personal] helper  " })) })).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents[0].description, "[personal] helper");
+
 // auto-improve: bad or unchanged suggestions are dropped; only the web page approves; a stale prompt edit is refused
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");

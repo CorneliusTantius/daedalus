@@ -234,7 +234,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     if (b.thinking && !prov.thinkingLevels?.includes(b.thinking)) throw new HttpError(400, `${prov.label} has no thinking level "${b.thinking}"`);
     if (cur.agents.some((x) => x.id === b.id)) throw new HttpError(409, `agent "${b.id}" already exists`);
     const str = (v: unknown) => (typeof v === "string" ? v : "");
-    try { saveSettings({ agents: [...cur.agents, { id: str(b.id), name: str(b.name), provider: b.provider, model: str(b.model), thinking: str(b.thinking), systemPrompt: str(b.systemPrompt), cwd: str(b.cwd), connectors: Array.isArray(b.connectors) ? b.connectors : null, skills: Array.isArray(b.skills) ? b.skills : null }] }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    try { saveSettings({ agents: [...cur.agents, { id: str(b.id), name: str(b.name), description: str(b.description), provider: b.provider, model: str(b.model), thinking: str(b.thinking), systemPrompt: str(b.systemPrompt), cwd: str(b.cwd), connectors: Array.isArray(b.connectors) ? b.connectors : null, skills: Array.isArray(b.skills) ? b.skills : null }] }); } catch (e) { throw new HttpError(400, (e as Error).message); }
     return json(res, 201, { ok: true, id: b.id });
   }
   if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());

@@ -71,6 +71,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
 
   .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.8rem}
   .cols>div{display:flex;flex-direction:column;gap:.45rem;min-width:0}
+  @media (min-width:761px){.cols.run{grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr)}}
   .seg{display:flex;flex-wrap:wrap;gap:.35rem}
   .seg .btn{min-width:2.6rem;padding:0 .5rem}
   .seg .btn.on{background:var(--acc-soft);border-color:color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc)}
