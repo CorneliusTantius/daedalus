@@ -1,10 +1,10 @@
-/* Daedalus "night shift": ink surfaces, hairlines, one aqua accent; magenta means "live". Tokens and shared parts only. */
+/* Daedalus "night shift": ink surfaces, hairlines, one lime accent; cyan means "live". Tokens and shared parts only. */
 :root{
   --bg:#06080c;--surface:#0b0f16;--surface2:#111723;--surface3:#18202f;
   --line:#1b2331;--line2:#2a3547;
   --fg:#e7eef8;--fg2:#b4c0d3;--mute:#7887a0;
   --acc:#d4ff3f;--acc-ink:#141a00;--acc-soft:#1b2110;
-  --hot:#ff4f9a;--warn:#ffc35a;--err:#ff6472;--ok:#d4ff3f;
+  --hot:#3ee6d0;--warn:#ffc35a;--err:#ff6472;--ok:#d4ff3f;
   --glow:0 0 0 1px var(--acc);
   --shadow:0 16px 40px -16px #000;
   --r:8px;--r2:14px;--ctl:2.25rem;--gap:.5rem;--ic:1.05rem;
