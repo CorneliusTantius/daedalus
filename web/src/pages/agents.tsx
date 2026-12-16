@@ -4,6 +4,7 @@ import { Field, ListPage, Sec, Select, Switch } from '../ui';
 import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
+import { sortAgents } from '../order';
 
 const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
@@ -113,7 +114,7 @@ export function AgentsPage() {
   const wsLabel = (w: string) => w || 'Home directory (~)';
   return (
     <ListPage id="agent" title="Agents" onOpen={onOpen} sel={sel} setSel={setSel}
-      entries={s.agents.map((a) => ({ key: a.id, title: a.name || a.id, sub: [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
+      entries={sortAgents(s.agents, s.defaultAgent).map((a) => ({ key: a.id, title: a.name || a.id, sub: [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
       addLabel="New agent" onAdd={add} dirty={dirty} busy={busy} onSave={save} empty="No agents.">
       {cur && <>
         <div class="phead">
