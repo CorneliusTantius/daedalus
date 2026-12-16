@@ -11,10 +11,12 @@ import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   chats, chatId, connectors, skills, routines, view, go, chatMeta, running, conn, settings, engines, improve, modalOpen, items, events, drawer, settingsTab,
-  init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
+  tasks, LANES, init, openChat, newChat, send, stop, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo, type Item,
 } from './state';
 import { toast, toastError } from './toast';
+import { splitChoices } from './choices';
+import { drawDiagrams } from './diagrams';
 import { Toaster } from './toaster';
 import { askConfirm, pendingAsk, type Ask } from './confirm';
 
@@ -114,16 +116,50 @@ function Header() {
   );
 }
 
+// Choices can be tapped until the user has answered.
+function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { body, choices } = splitChoices(text);
+  const html = md(body);
+  useEffect(() => { drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
+  return (
+    <div class="msg bot">
+      <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
+      {choices.length > 0 && <div class="choices">
+        {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}
+      </div>}
+    </div>
+  );
+}
+
+// The board cards this chat created, with where each one is now.
+function ChatTasks() {
+  const mine = tasks.value.filter((t) => t.origin === chatId.value && t.lane !== 'concluded');
+  if (!mine.length) return null;
+  return (
+    <ul class="ctasks" aria-label="Cards from this chat">
+      {mine.map((t) => {
+        const busy = chats.value.find((c) => c.id === t.chat)?.running;
+        return (
+          <li><button type="button" class={busy ? 'btn busy' : 'btn'} title={t.error ?? t.title} onClick={() => go('tasks')}>
+            <b>TASK-{t.id.slice(0, 4).toUpperCase()}</b><span class="t">{t.title}</span>
+            <span class={t.error ? 'chip err' : 'chip'}>{t.error ? 'Failed' : LANES.find(([l]) => l === t.lane)![1]}</span>
+          </button></li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Log() {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const list = items.value;
   // consecutive tool calls collapse into one group
   const groups = list.reduce<(Item | Item[])[]>((a, i) => { const l = a[a.length - 1]; if (i.kind !== 'tool') a.push(i); else if (Array.isArray(l)) l.push(i); else a.push([i]); return a; }, []);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    if (stick.current) el.scrollTop = el.scrollHeight;
-  }, [list, chatId.value]);
+  const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
+  useLayoutEffect(follow, [list, chatId.value]);
+  const lastUser = list.findLastIndex((i) => i.kind === 'user');
   useEffect(() => { stick.current = true; }, [chatId.value]);
   return (
     <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
@@ -131,7 +167,7 @@ function Log() {
       {!list.length && <div class="empty"><Icon n="terminal" /><div>Start a conversation</div><div class="hint">{chatMeta.value.agent?.name ?? 'Daedalus'} is ready.</div></div>}
       {groups.map((g) => {
         if (!Array.isArray(g)) {
-          if (g.kind === 'bot') return <div class="msg bot md" dangerouslySetInnerHTML={{ __html: md(g.text) }} />;
+          if (g.kind === 'bot') return <Bot text={g.text} open={!running.value && list.indexOf(g) > lastUser} drawn={follow} />;
           if (g.kind === 'user') return <div class="msg user">{g.text}</div>;
           if (g.kind === 'note') return <div class="lognote">{g.text}</div>;
           return <div class="callout" role="alert">{g.text}</div>;
@@ -335,6 +371,7 @@ export function App() {
             : view.value === 'improve' ? <ImprovePage />
             : <>
               <Log />
+              <ChatTasks />
               <Composer />
             </>}
         </main>

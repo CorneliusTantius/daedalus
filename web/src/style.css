@@ -419,3 +419,13 @@ dialog.taskdlg textarea.inew{flex-shrink:0}
 .toast>span{min-width:0;max-height:8rem;overflow-y:auto}
 .toast.ok{border-left-color:var(--ok)}
 .toast.err{border-color:var(--err)}
+/* what a reply can show beyond text: diagrams, tappable answers, and the chat's board cards */
+.diagram{margin:.5em 0;overflow-x:auto}
+.diagram svg{height:auto}
+.choices{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+.choices .btn{white-space:normal;text-align:left;height:auto;min-height:var(--ctl)}
+.ctasks{list-style:none;margin:0;padding:.5rem 1rem 0;display:flex;flex-direction:column;gap:.35rem;max-height:9rem;overflow-y:auto;flex-shrink:0}
+.ctasks .btn{width:100%;display:flex;align-items:center;gap:var(--gap);font-size:.8rem}
+.ctasks .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctasks .chip{margin:0}.ctasks .chip.err{color:var(--err);border-color:var(--err)}
+.ctasks .btn.busy{border-color:var(--acc);animation:busy 1.6s ease-in-out infinite}

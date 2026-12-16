@@ -1,0 +1,25 @@
+// Turns ```mermaid blocks into pictures. The library is large, so it loads only when a diagram shows up.
+let lib: Promise<(typeof import('mermaid'))['default']> | undefined;
+let n = 0;
+
+const load = () => (lib ??= import('mermaid').then(({ default: m }) => {
+  // strict: agent output is untrusted, so no scripts, links or click handlers inside a diagram
+  m.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', suppressErrorRendering: true });
+  return m;
+}).catch((e) => { lib = undefined; throw e; }));
+
+export async function drawDiagrams(el: HTMLElement) {
+  const blocks = [...el.querySelectorAll('pre > code.language-mermaid')];
+  if (!blocks.length) return;
+  const mermaid = await load();
+  for (const code of blocks) {
+    try {
+      const { svg } = await mermaid.render(`mmd${++n}`, code.textContent ?? '');
+      const box = Object.assign(document.createElement('div'), { className: 'diagram', innerHTML: svg });
+      // on a narrow screen a wide diagram scrolls rather than shrinking until it cannot be read
+      const pic = box.querySelector('svg');
+      if (pic) pic.style.minWidth = `${0.75 * parseFloat(pic.style.maxWidth || '0')}px`;
+      code.parentElement!.replaceWith(box);
+    } catch { /* what does not parse stays readable as code */ }
+  }
+}

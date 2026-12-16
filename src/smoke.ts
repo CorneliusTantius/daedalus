@@ -16,6 +16,7 @@ import { sharedLoginEnv } from "./engines/claude-login.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
+import { splitChoices } from "../web/src/choices.js";
 import type { Engine } from "./engines/types.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
@@ -387,5 +388,10 @@ assert.equal(await saw(), "remember?");
 writeFileSync(join(DATA, "memory.md"), "- likes tea\n");
 assert.ok((await saw()).includes("- likes tea"));
 assert.equal(await saw(), "remember?");
+// tappable answers: the block leaves the text and each line is one button
+assert.deepEqual(splitChoices("Which?\n```choices\n- Yes\n2. Not now\n\n```\n"), { body: "Which?\n\n", choices: ["Yes", "Not now"] });
+assert.deepEqual(splitChoices("```choices\nstill typing").choices, []);
+const long = "```choices\n" + "x".repeat(201) + "\n```";
+assert.deepEqual(splitChoices(long), { body: long, choices: [] });
 console.log("smoke ok");
 srv.close(); process.exit(0);

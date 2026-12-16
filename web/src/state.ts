@@ -40,7 +40,7 @@ export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
 export const LANES = [['todo', 'To do'], ['ready', 'Ready'], ['progress', 'In progress'], ['review', 'Review'], ['done', 'Done'], ['concluded', 'Concluded']] as const;
 export type Lane = (typeof LANES)[number][0];
-export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; createdAt: number }
+export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; origin?: string; createdAt: number }
 export const tasks = signal<Task[]>([]);
 export interface Suggestion { id: string; kind: 'memory' | 'skill' | 'prompt'; why: string; chat: string; target: string; text: string; description?: string; before?: string }
 export const improve = signal<{ enabled: boolean; after: number; pending: Suggestion[]; applied: Suggestion[]; lastError?: string }>({ enabled: true, after: 10, pending: [], applied: [] });
@@ -144,9 +144,11 @@ export async function init() {
     const [, s, p, c, k, mem, rt, oa, tk, ln, mx, imp] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings'), api<typeof improve.value>('/improve')]);
     settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx; improve.value = imp;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadImprove().catch(() => {}); }, 10000);
+    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadImprove().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
     // the board changes on its own while agents hand cards on, so it refreshes faster
-    if (!boardPoll) boardPoll = setInterval(() => { if (view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
+    if (!boardPoll) boardPoll = setInterval(() => { // a chat also watches the cards it made
+      const watching = view.value === 'chat' && (running.value || tasks.value.some((t) => t.origin === chatId.value && t.lane !== 'concluded'));
+      if (view.value === 'tasks' || watching) Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
   } catch (e) {
     toastError(e);
   }

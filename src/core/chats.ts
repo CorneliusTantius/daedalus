@@ -100,6 +100,9 @@ const push = (c: Chat, ev: ChatEvent) => {
   for (const l of c.subs) l(c.events.length - 1, ev);
 };
 
+// what the web chat can draw beyond Markdown
+const CHAT_UI = "The chat draws ```mermaid blocks as diagrams. When you ask the user to pick between a few answers, end the reply with a ```choices block, one short answer per line (at most 6): each becomes a button that sends that line back to you.";
+
 // Set by the server: runs after a chat finishes on its own (not stopped by the user).
 let afterRun: (id: string) => void = () => {};
 export const onRunDone = (f: typeof afterRun) => { afterRun = f; };
@@ -117,7 +120,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const memory = memoryUpdate(c.seen, !!c.session);
   void (async () => {
     try {
-      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(withSkills(c.meta.systemPrompt, agent?.skills)), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory([withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
         if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
         else push(c, ev);
       }
