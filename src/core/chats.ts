@@ -73,15 +73,23 @@ const titleOf = (c: Chat) => {
   return u && u.type === "user" ? u.text.slice(0, 60) : "New chat";
 };
 
-export const listChats = () =>
-  readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
+/** The chat's agent under its current name; a deleted agent keeps the name the chat was created with. */
+const agentOf = (m: Meta, agents = loadConfig().agents) => {
+  const a = m.agent ?? { id: "", name: "" };
+  return { id: a.id, name: agents.find((x) => x.id === a.id)?.name ?? a.name };
+};
+
+export const listChats = () => {
+  const { agents } = loadConfig();
+  return readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
     .flatMap((f) => { const c = load(f.slice(0, -6)); return c ? [c] : []; })
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: c.meta.agent ?? { id: "", name: "" } }));
+    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: agentOf(c.meta, agents) }));
+};
 
 export const getChat = (id: string) => {
   const c = load(id);
-  return c && { id, agent: c.meta.agent ?? { id: "", name: "" }, provider: c.meta.provider, model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
+  return c && { id, agent: agentOf(c.meta), provider: c.meta.provider, model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
 };
 
 const push = (c: Chat, ev: ChatEvent) => {
