@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from '../state';
 import { askConfirm } from '../confirm';
-import { Field, ListPage, Sec, Switch } from '../ui';
+import { Field, ListPage, Sec, Select, Switch } from '../ui';
 import { toastError } from '../toast';
 
 // Server-owned run history is not editable; compare and save only the fields the form controls.
@@ -71,10 +71,11 @@ export function RoutinesPage() {
             </Field>
           )}
           <Field id="rtagent" label="Agent">
-            <select id="rtagent" value={cur.agent} onChange={(e) => set({ agent: e.currentTarget.value })}>
-              {!agents.some((a) => a.id === cur.agent) && <option value={cur.agent}>{cur.agent || 'Choose an agent'} (missing)</option>}
-              {agents.map((a) => <option value={a.id}>{a.name}</option>)}
-            </select>
+            <Select id="rtagent" value={cur.agent} onChange={(agent) => set({ agent })}
+              options={[
+                ...(agents.some((a) => a.id === cur.agent) ? [] : [{ value: cur.agent, label: `${cur.agent || 'Choose an agent'} (missing)` }]),
+                ...agents.map((a) => ({ value: a.id, label: a.name })),
+              ]} />
           </Field>
         </Sec>
 
@@ -84,10 +85,8 @@ export function RoutinesPage() {
 
         <Sec title="Schedule">
           <Field id="rtkind" label="Repeat">
-            <select id="rtkind" value={s.kind} onChange={(e) => set({ schedule: e.currentTarget.value === 'interval' ? { kind: 'interval', minutes: 60 } : { kind: 'daily', time: '09:00', days: [] } })}>
-              <option value="daily">At a time of day</option>
-              <option value="interval">Every few minutes</option>
-            </select>
+            <Select id="rtkind" value={s.kind} onChange={(kind) => set({ schedule: kind === 'interval' ? { kind: 'interval', minutes: 60 } : { kind: 'daily', time: '09:00', days: [] } })}
+              options={[{ value: 'daily', label: 'At a time of day' }, { value: 'interval', label: 'Every few minutes' }]} />
           </Field>
           {s.kind === 'interval' ? (
             <Field id="rtmin" label="Minutes between runs (at least 5)">

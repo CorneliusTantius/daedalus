@@ -17,6 +17,7 @@ import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import type { Engine } from "./engines/types.js";
+import { selectKey } from "../web/src/select.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
 const fake: Engine = {
@@ -387,5 +388,15 @@ assert.equal(await saw(), "remember?");
 writeFileSync(join(DATA, "memory.md"), "- likes tea\n");
 assert.ok((await saw()).includes("- likes tea"));
 assert.equal(await saw(), "remember?");
+// Select keyboard: arrows move within the list, Enter picks, Escape closes without picking
+const shut = { open: false, active: 0 };
+assert.deepEqual(selectKey("ArrowDown", shut, 3, 1), { open: true, active: 1 }); // opens on the current value
+assert.deepEqual(selectKey("Enter", shut, 3, -1), { open: true, active: 0 });
+assert.equal(selectKey("Escape", shut, 3, 0), null); // a closed select leaves Escape to the dialog
+assert.equal(selectKey("Tab", { open: true, active: 0 }, 3, 0), null);
+assert.deepEqual(selectKey("ArrowDown", { open: true, active: 2 }, 3, 0), { open: true, active: 2 });
+assert.deepEqual(selectKey("ArrowUp", { open: true, active: 2 }, 3, 0), { open: true, active: 1 });
+assert.deepEqual(selectKey("Enter", { open: true, active: 2 }, 3, 0), { open: false, active: 2, pick: 2 });
+assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: false, active: 2 });
 console.log("smoke ok");
 srv.close(); process.exit(0);

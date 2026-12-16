@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { KV } from '../kv';
-import { Sec } from '../ui';
+import { Sec, Select } from '../ui';
 import {
   settings, setApiKey, reloadEngines, importLogin, startLogin, submitLoginCode, cancelLogin, logoutEngine, loadCatalog, setSubKey, probeEndpoint,
   type CatalogEntry, type EndpointBody, type Engine,
@@ -88,9 +88,8 @@ function Endpoints({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => vo
           <div class="cols">
             <div>
               <label for={`eapi${i}`}>API type</label>
-              <select id={`eapi${i}`} value={r.api} onChange={(e) => up(i, { api: e.currentTarget.value })}>
-                {API_TYPES.filter(([v]) => v.startsWith('openai') || v === r.api).map(([v, l]) => <option value={v}>{l}</option>)} {/* models are discovered from <base>/models, which only OpenAI-style servers answer */}
-              </select>
+              <Select id={`eapi${i}`} value={r.api} onChange={(api) => up(i, { api })}
+                options={API_TYPES.filter(([v]) => v.startsWith('openai') || v === r.api).map(([value, label]) => ({ value, label }))} /> {/* models are discovered from <base>/models, which only OpenAI-style servers answer */}
             </div>
             <div>
               <label for={`ekey${i}`}>API key</label>

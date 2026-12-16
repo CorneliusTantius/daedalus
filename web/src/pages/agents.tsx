@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
-import { Field, ListPage, Sec, Switch } from '../ui';
+import { Field, ListPage, Sec, Select, Switch } from '../ui';
 import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
@@ -54,12 +54,13 @@ function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
       <div>
         <label for="amodel">Model</label>
         <div class="inline">
-          <select id="amodel" disabled={loading} value={custom ? CUSTOM : a.model}
-            onChange={(e) => { const v = e.currentTarget.value; setCustom(v === CUSTOM); set({ ...a, model: v === CUSTOM ? '' : v }); }}>
-            <option value="">{loading ? 'Loading…' : 'Default'}</option>
-            {models.map((m) => <option value={m.id}>{m.id === 'default' || !m.label || m.label === m.id ? m.label || m.id : `${m.label} — ${m.id}`}</option>)}
-            <option value={CUSTOM}>Custom…</option>
-          </select>
+          <Select id="amodel" disabled={loading} value={custom ? CUSTOM : a.model}
+            onChange={(v) => { setCustom(v === CUSTOM); set({ ...a, model: v === CUSTOM ? '' : v }); }}
+            options={[
+              { value: '', label: loading ? 'Loading…' : 'Default' },
+              ...models.map((m) => ({ value: m.id, label: m.id === 'default' || !m.label || m.label === m.id ? m.label || m.id : `${m.label} — ${m.id}` })),
+              { value: CUSTOM, label: 'Custom…' },
+            ]} />
           <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(a.provider, a.model)}><Icon n="refresh" /></button>
         </div>
         {custom && <input aria-label="Custom model id" style="margin-top:.5rem" value={a.model} autocomplete="off" placeholder="model id" onInput={(e) => set({ ...a, model: e.currentTarget.value })} />}
@@ -67,10 +68,8 @@ function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
       </div>
       <div>
         <label for="athink">Thinking level</label>
-        <select id="athink" disabled={!levels.length} value={a.thinking} onChange={(e) => set({ ...a, thinking: e.currentTarget.value })}>
-          <option value="">Default</option>
-          {levels.map((l) => <option value={l}>{l}</option>)}
-        </select>
+        <Select id="athink" disabled={!levels.length} value={a.thinking} onChange={(thinking) => set({ ...a, thinking })}
+          options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
         {!levels.length && <div class="hint">No thinking control on this engine</div>}
       </div>
     </div>
@@ -127,9 +126,8 @@ export function AgentsPage() {
             <input id="aname" value={cur.name} autocomplete="off" onInput={(e) => set({ ...cur, name: e.currentTarget.value })} />
           </Field>
           <Field id="aprov" label="Engine">
-            <select id="aprov" value={cur.provider} onChange={(e) => set({ ...cur, provider: e.currentTarget.value, model: '', thinking: '' })}>
-              {engines.value.map((p) => <option value={p.id}>{p.label}</option>)}
-            </select>
+            <Select id="aprov" value={cur.provider} onChange={(provider) => set({ ...cur, provider, model: '', thinking: '' })}
+              options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
           </Field>
           <Models a={cur} set={set} />
         </Sec>
@@ -139,11 +137,12 @@ export function AgentsPage() {
         </Sec>
 
         <Sec title="Workspace">
-          <select aria-label="Workspace" value={cur.cwd} onChange={(e) => set({ ...cur, cwd: e.currentTarget.value })}>
-            <option value="">Same as Settings ({wsLabel(s.cwd)})</option>
-            <option value="~">Home directory (~)</option>
-            {s.workspaces.map((w) => <option value={w}>{w}</option>)}
-          </select>
+          <Select aria-label="Workspace" value={cur.cwd} onChange={(cwd) => set({ ...cur, cwd })}
+            options={[
+              { value: '', label: `Same as Settings (${wsLabel(s.cwd)})` },
+              { value: '~', label: 'Home directory (~)' },
+              ...s.workspaces.map((w) => ({ value: w, label: w })),
+            ]} />
         </Sec>
 
         <Sec title="Connectors">
