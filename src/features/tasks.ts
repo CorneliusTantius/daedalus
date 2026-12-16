@@ -14,9 +14,10 @@ export type Lane = (typeof LANES)[number];
 const LABEL: Record<Lane, string> = { todo: "To do", ready: "Ready", progress: "In progress", review: "Review", done: "Done", concluded: "Concluded" };
 // agent: "" = the default agent; repos: git repos (names inside the agent's workspace) the card works in via its own worktrees;
 // chat: the latest run's chat, chats: all of them; root/workdir/branch: where the worktrees live once created; warn: what cleanup kept
+export interface Comment { by: string; text: string; at: number } // by: an agent id, "you" (the web page) or "agent"
 export interface Task {
   id: string; title: string; description: string; lane: Lane; agent: string; repos: string[];
-  chat?: string; chats: string[]; error?: string; warn?: string; root?: string; workdir?: string; branch?: string; createdAt: number;
+  comments: Comment[]; chat?: string; chats: string[]; error?: string; warn?: string; root?: string; workdir?: string; branch?: string; createdAt: number;
 }
 type Lanes = Record<Lane, boolean>;
 interface Board { lanes: Lanes; tasks: Task[]; maxRunning: number; deleteChats: boolean }
@@ -30,7 +31,7 @@ const read = (): Board => {
   try {
     const d = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : {};
     return { lanes: { ...lanes, ...d.lanes }, maxRunning: d.maxRunning ?? DEFAULT_MAX, deleteChats: d.deleteChats === true,
-      tasks: (d.tasks ?? []).map((t: Task) => ({ ...t, agent: t.agent ?? "", repos: t.repos ?? [], chats: t.chats ?? (t.chat ? [t.chat] : []) })) };
+      tasks: (d.tasks ?? []).map((t: Task) => ({ ...t, agent: t.agent ?? "", repos: t.repos ?? [], chats: t.chats ?? (t.chat ? [t.chat] : []), comments: t.comments ?? [] })) };
   } catch { return { lanes, tasks: [], maxRunning: DEFAULT_MAX, deleteChats: false }; }
 };
 const save = (b: Board) => writeFileSync(file(), JSON.stringify(b, null, 2));
@@ -72,6 +73,20 @@ const approve = (to: Lane, fromUi: boolean) => { if (to === "concluded" && !from
 const update = (id: string, p: Partial<Task>) => write(loadTasks().map((t) => (t.id === id ? { ...t, ...p } : t)));
 const running = (t: Task) => !!t.chat && !!getChat(t.chat)?.running;
 
+export const taskKey = (id: string) => `TASK-${id.slice(0, 4).toUpperCase()}`;
+
+export const addComment = (id: string, x: any, fromUi = false) => {
+  const t = loadTasks().find((y) => y.id === id);
+  if (!t) return undefined;
+  const text = String(x?.text ?? "").trim();
+  if (!text || text.length > 10_000) throw new Error("a comment (max 10,000 chars) is required");
+  if (t.comments.length >= 200) throw new Error("this card has too many comments");
+  // only the web page speaks as the user; an agent names itself
+  const by = fromUi ? "you" : agent(x?.by) || "agent";
+  update(id, { comments: [...t.comments, { by, text, at: Date.now() }] });
+  return loadTasks().find((y) => y.id === id)!;
+};
+
 /** Starts a new chat with the card's agent (in the card's worktrees, if it has repos) and sends it the card. Never throws: a failure is kept on the card. Skips a card whose last run is still going. */
 export const runTask = (id: string, moved = false) => {
   const t = loadTasks().find((x) => x.id === id);
@@ -88,8 +103,9 @@ export const runTask = (id: string, moved = false) => {
       update(id, { root, workdir: p.cwd, branch: p.branch });
     }
     const chat = newAgentChat(t.agent || undefined, cwd);
-    renameChat(chat, t.title.slice(0, 200));
-    const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. The task-board skill shows how to update it.)`);
+    renameChat(chat, taskKey(t.id));
+    const notes = t.comments.slice(-20).map((c) => `${c.by}: ${c.text}`).join("\n\n");
+    const err = sendMessage(chat, `${t.title}${t.description ? `\n\n${t.description}` : ""}${notes ? `\n\nComments so far:\n${notes}` : ""}\n\n(Task board card ${t.id}, now in the "${LABEL[t.lane]}" lane. ${t.agent ? ` Your agent id is "${t.agent}".` : ""} The task-board skill shows how to update and comment on it.)`);
     if (err) throw new Error(err);
     update(id, { chat, chats: [...new Set([...loadTasks().find((x) => x.id === id)!.chats, chat])], error: undefined });
   } catch (e) { update(id, { error: (e as Error).message }); }
@@ -120,7 +136,7 @@ const conclude = (id: string) => {
 export const addTask = (x: any, fromUi = false) => {
   const a = agent(x?.agent), l = x?.lane === undefined ? "todo" : lane(x.lane);
   approve(l, fromUi);
-  const t: Task = { id: randomUUID(), title: title(x?.title), description: desc(x?.description), lane: l, agent: a, repos: x?.repos === undefined ? [] : repos(x.repos, a), chats: [], createdAt: Date.now() };
+  const t: Task = { id: randomUUID(), title: title(x?.title), description: desc(x?.description), lane: l, agent: a, repos: x?.repos === undefined ? [] : repos(x.repos, a), comments: [], chats: [], createdAt: Date.now() };
   write([...loadTasks(), t]);
   if (read().lanes[t.lane]) runTask(t.id, true);
   return loadTasks().find((y) => y.id === t.id)!;

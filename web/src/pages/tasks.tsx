@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LANES, addTask, boardSettings, chats, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
+import { LANES, addTask, boardSettings, chats, commentTask, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
 import { Icon } from '../icons';
 import { md } from '../md';
 
@@ -115,6 +115,11 @@ function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => descRef.current?.focus(), [writing]);
   useEffect(() => { getRepos(agent).then(setFound).catch(() => setFound({ root: '', repos: [] })); }, [agent]);
+  const [comment, setComment] = useState('');
+  const post = () => { const text = comment.trim(); if (!text) return; commentTask(task.id, text).then(() => setComment('')).catch(fail); };
+  const who = (by: string) => (by === 'you' ? 'You' : settings.value.agents.find((a) => a.id === by)?.name ?? 'Agent');
+  // every run of this card that still exists, oldest first
+  const runs = live.chats.flatMap((id) => chats.value.find((c) => c.id === id) ?? []);
   const save = () => {
     if (!title.trim()) return;
     if (lane === 'concluded' && task.lane !== 'concluded' && !confirm(asking(task))) return;
@@ -126,7 +131,7 @@ function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail
   const repoName = (r: string) => (r === '.' ? 'Workspace' : r);
   return (
     // a click on the backdrop closes the card, unless that would throw away changes
-    <dialog ref={ref} class="taskdlg" aria-labelledby="tkey" onClose={close} onMouseDown={(e) => { if (e.target === e.currentTarget && !dirty) close(); }}>
+    <dialog ref={ref} class="taskdlg" aria-labelledby="tkey" onClose={close} onMouseDown={(e) => { if (e.target === e.currentTarget && !dirty && !comment.trim()) close(); }}>
       <div class="issue">
         <div class="ihead">
           <span id="tkey" class="ikey"><Icon n="kanban" />TASK-{task.id.slice(0, 4).toUpperCase()}</span>
@@ -149,6 +154,16 @@ function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail
                 // clicking the text edits it, but links still open and selecting text still works
                 ? <div class="idesc md" onClick={(e) => { if (!(e.target as Element).closest('a') && !getSelection()?.toString()) setWriting(true); }} dangerouslySetInnerHTML={{ __html: md(description, true) }} />
                 : <button class="idesc" type="button" onClick={() => setWriting(true)}>Add a description…</button>}
+            <div class="isect"><h3>Comments</h3></div>
+            {live.comments.map((c) => (
+              <div class="icomment">
+                <div class="iby"><b>{who(c.by)}</b><time>{new Date(c.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+                <div class="md" dangerouslySetInnerHTML={{ __html: md(c.text, true) }} />
+              </div>
+            ))}
+            <textarea class="inew" aria-label="New comment" rows={2} placeholder="Add a comment…" value={comment} onInput={(e) => setComment(e.currentTarget.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); post(); } }} />
+            {comment.trim() && <div class="inline"><button class="btn" type="button" onClick={post}>Comment</button></div>}
           </div>
           <div class="iside">
             <select class={'istatus ' + lane} aria-label="Status" value={lane} onChange={(e) => setLane(e.currentTarget.value as Lane)}>
@@ -180,8 +195,10 @@ function EditDialog({ task, close, fail }: { task: Task; close: () => void; fail
               <span class="ilabel">Created</span>
               <span>{new Date(task.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
             </div>
+            {runs.length > 0 && <div class="ichats">
+              {runs.map((c) => <button class="btn" type="button" onClick={() => { close(); if (go('chat')) openChat(c.id); }}>Open {c.agent.name || 'agent'} chat</button>)}
+            </div>}
             {live.chat && <div class="inline">
-              <button class="btn" type="button" onClick={() => { close(); if (go('chat')) openChat(live.chat!); }}>Open chat</button>
               <button class="btn" type="button" disabled={running} onClick={() => { runTaskNow(task.id).catch(fail); close(); }}>Run again</button>
             </div>}
           </div>

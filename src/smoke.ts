@@ -144,6 +144,20 @@ await waitIdle(bad.chat);
 assert.equal((await cardOf()).error, undefined);
 await call(`/api/tasks/${bad.id}`, "DELETE");
 
+// comments: agents sign their own, only the web page speaks as "you", and the next agent is handed them
+await call("/api/lanes/ready", "PUT", { run: true });
+let talk = await (await call("/api/tasks", "POST", { title: "talk" })).json();
+assert.equal((await call(`/api/tasks/${talk.id}/comments`, "POST", { text: " " })).status, 400);
+assert.equal((await call(`/api/tasks/${talk.id}/comments`, "POST", { by: "you", text: "x" })).status, 400);
+talk = await (await call(`/api/tasks/${talk.id}/comments`, "POST", { text: "mine" }, { ...H, "x-daedalus-ui": "1" } as typeof H)).json();
+assert.deepEqual(talk.comments.map((c: { by: string }) => c.by), ["you"]);
+talk = await (await call(`/api/tasks/${talk.id}`, "PATCH", { lane: "ready" })).json();
+const said = await waitIdle(talk.chat);
+assert.ok(said.events[0].text.includes("you: mine"));
+assert.equal((await (await call("/api/chats")).json()).find((c: { id: string }) => c.id === talk.chat).title, `TASK-${talk.id.slice(0, 4).toUpperCase()}`);
+await call(`/api/tasks/${talk.id}`, "DELETE");
+await call("/api/lanes/ready", "PUT", { run: false });
+
 // Concluded: only from the web page; Concluded cannot be triggered
 const UI = { ...H, "x-daedalus-ui": "1" };
 assert.equal((await call("/api/lanes/concluded", "PUT", { run: true })).status, 400);

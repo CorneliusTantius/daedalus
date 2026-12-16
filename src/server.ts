@@ -6,7 +6,7 @@ import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, lo
 import { loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
-import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask, noteRun } from "./features/tasks.js";
+import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
 import { actImprove, loadImprove, maybeReview, setImprove } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
@@ -159,6 +159,11 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/tasks" && m === "POST") {
     const b = await readBody(req);
     try { return json(res, 201, addTask(b, req.headers["x-daedalus-ui"] === "1")); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  const cm = /^\/api\/tasks\/([^/]+)\/comments$/.exec(p);
+  if (cm && m === "POST") {
+    const b = await readBody(req);
+    try { const t = addComment(cm[1], b, req.headers["x-daedalus-ui"] === "1"); if (!t) throw new HttpError(404, "not found"); return json(res, 201, t); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
   }
   const tm = /^\/api\/tasks\/([^/]+)$/.exec(p);
   if (tm && m === "PATCH") {

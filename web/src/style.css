@@ -362,7 +362,7 @@ textarea.memory{min-height:min(28rem,55vh)}
 .crepos span{font-size:.7rem;padding:.05rem .45rem;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
 .cwarn{font-size:.72rem;color:var(--warn,#e0a040);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* opened card: Jira-style issue view */
-dialog.taskdlg{width:min(56rem,94vw);max-height:90vh;padding:0;overflow:hidden}
+dialog.taskdlg{width:min(76rem,96vw);max-width:96vw;height:min(52rem,92vh);max-height:92vh;padding:0;overflow:hidden}
 dialog.taskdlg[open]{display:flex}
 .issue{display:flex;flex-direction:column;width:100%;min-height:0}
 .ihead{display:flex;align-items:center;gap:.25rem;padding:.6rem .75rem 0 1.5rem}
@@ -402,3 +402,7 @@ dialog.taskdlg :is(button,select):focus-visible{box-shadow:var(--glow)}
 .sg{display:flex;flex-direction:column;gap:.5rem;padding:.75rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:var(--r2)}
 .sg p{margin:0}.sghead{display:flex;align-items:center;gap:.5rem}
 .sgtext{margin:0;padding:.6rem;max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border-radius:var(--r);font-size:.8rem}
+.icomment{border:1px solid var(--line);border-radius:var(--r);padding:.55rem .75rem;margin-bottom:.5rem;font-size:.9rem;overflow-wrap:anywhere}
+.iby{display:flex;gap:.6rem;align-items:baseline;margin-bottom:.25rem}.iby time{color:var(--mute);font-size:.75rem}
+dialog.taskdlg textarea.inew{flex-shrink:0}
+.ichats{display:flex;flex-direction:column;gap:.4rem}

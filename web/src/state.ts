@@ -36,7 +36,7 @@ export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
 export const LANES = [['todo', 'To do'], ['ready', 'Ready'], ['progress', 'In progress'], ['review', 'Review'], ['done', 'Done'], ['concluded', 'Concluded']] as const;
 export type Lane = (typeof LANES)[number][0];
-export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; error?: string; warn?: string; workdir?: string; createdAt: number }
+export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; createdAt: number }
 export const tasks = signal<Task[]>([]);
 export interface Suggestion { id: string; kind: 'memory' | 'skill' | 'prompt'; why: string; chat: string; target: string; text: string; description?: string; before?: string }
 export const improve = signal<{ enabled: boolean; after: number; pending: Suggestion[]; applied: Suggestion[]; lastError?: string }>({ enabled: true, after: 10, pending: [], applied: [] });
@@ -285,6 +285,10 @@ export async function updateTask(id: string, patch: Partial<Pick<Task, 'title' |
 export async function removeTask(id: string) {
   tasks.value = tasks.value.filter((t) => t.id !== id);
   try { await api(`/tasks/${id}`, 'DELETE'); } catch (e) { await reloadTasks(); throw e; }
+}
+export async function commentTask(id: string, text: string) {
+  await api(`/tasks/${id}/comments`, 'POST', { text });
+  await reloadTasks();
 }
 export async function runTaskNow(id: string) {
   await api(`/tasks/${id}/run`, 'POST');
