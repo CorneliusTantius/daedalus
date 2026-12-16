@@ -165,7 +165,12 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const b = await readBody(req);
     try { const t = patchTask(tm[1], b, req.headers["x-daedalus-ui"] === "1"); if (!t) throw new HttpError(404, "not found"); return json(res, 200, t); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
   }
-  if (tm && m === "DELETE") { if (!deleteTask(tm[1])) throw new HttpError(404, "not found"); return res.writeHead(204).end(); }
+  if (tm && m === "DELETE") {
+    let found;
+    try { found = deleteTask(tm[1]); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    if (!found) throw new HttpError(404, "not found");
+    return res.writeHead(204).end();
+  }
   if (p === "/api/routines" && m === "GET") return json(res, 200, loadRoutines());
   if (p === "/api/routines" && m === "PUT") {
     const b = await readBody(req);
@@ -210,7 +215,11 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const before = loadConnectors();
     let next;
     try { next = saveConnectors(b.connectors); } catch (e) { throw new HttpError(400, (e as Error).message); }
-    for (const c of before) if (!next.some((n) => n.id === c.id)) signOut(c.id); // a removed connector takes its tokens with it
+    // Tokens belong to one server: only a connector that was there before, with the same type and URL, keeps them.
+    for (const id of new Set([...before, ...next].map((c) => c.id))) {
+      const a = before.find((c) => c.id === id), z = next.find((c) => c.id === id);
+      if (!a || !z || a.type !== z.type || a.url !== z.url) signOut(id);
+    }
     return json(res, 200, next);
   }
   if (p === "/api/agents" && m === "POST") { // create only: lets an agent add a profile without touching the others
@@ -275,8 +284,23 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   throw new HttpError(404, "not found");
 };
 
+// There is no login, so the browser is the attack surface: another website must not be able to drive this server.
+// - Host: a domain the attacker points at this machine (DNS rebinding) is not one of ours. IPs, short names, tailnet and local names are.
+// - Origin: a write sent by another site's page carries that site's Origin. curl and the agents send none.
+const hostName = (h: string) => { try { return new URL(`http://${h}`).hostname; } catch { return ""; } };
+const ownHost = (h: string) => /^(\[.*\]|[\d.]+|[^.]+|.+\.(ts\.net|local|localhost))$/.test(h) || [loadConfig().host, ...loadConfig().allowedHosts].includes(h);
+const guard = (req: IncomingMessage) => {
+  if (!ownHost(hostName(req.headers.host ?? ""))) throw new HttpError(403, 'unknown host name; add it to "allowedHosts" in ~/.daedalus/config.json');
+  const origin = req.headers.origin;
+  if (!origin || req.method === "GET" || req.method === "HEAD") return;
+  let from = "";
+  try { from = new URL(origin).host; } catch { /* "null" and other junk is refused */ }
+  if (!from || (from !== req.headers.host && from !== req.headers["x-forwarded-host"])) throw new HttpError(403, "cross-site request refused");
+};
+
 export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   try {
+    guard(req);
     const url = new URL(req.url ?? "/", "http://x");
     if (url.pathname.startsWith("/api/")) await api(req, res, url);
     else if (req.method === "GET" || req.method === "HEAD") await serveStatic(url.pathname, res);

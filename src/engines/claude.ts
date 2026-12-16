@@ -53,6 +53,12 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
             yield { type: "tool", name: b.name, detail: typeof detail === "string" ? detail : undefined };
           }
         }
+      } else if (msg.type === "user" && Array.isArray(msg.message.content)) {
+        for (const b of msg.message.content) {
+          if (b.type !== "tool_result" || !b.is_error) continue;
+          const text = typeof b.content === "string" ? b.content : (b.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join(" ");
+          yield { type: "toolError", detail: text.slice(0, 400) };
+        }
       } else if (msg.type === "result") {
         if (msg.subtype === "success") yield { type: "done" };
         else yield { type: "error", message: msg.errors?.join("; ") || msg.subtype };

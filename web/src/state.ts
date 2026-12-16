@@ -4,6 +4,7 @@ export type ChatEvent =
   | { type: 'user'; text: string }
   | { type: 'text'; text: string }
   | { type: 'tool'; name: string; detail?: string }
+  | { type: 'toolError'; detail: string } // only the server-side review reads these
   | { type: 'error'; message: string }
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
@@ -75,7 +76,7 @@ function apply(ev: ChatEvent) {
   events.value = [...events.value, ev];
   if (ev.type === 'user') running.value = true;
   else if (ev.type === 'done' || ev.type === 'error') running.value = false;
-  if (ev.type !== 'text' && ev.type !== 'tool') refreshChats().catch(() => {});
+  if (ev.type !== 'text' && ev.type !== 'tool' && ev.type !== 'toolError') refreshChats().catch(() => {});
 }
 
 function stream(id: string) {

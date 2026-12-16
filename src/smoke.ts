@@ -1,6 +1,6 @@
 import "./smoke-home.js"; // keep first: the test must never touch the real ~/.daedalus
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { DATA } from "./core/paths.js";
 import { setEngineResolver } from "./core/chats.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
+import { signOut, withOAuth } from "./features/oauth.js";
 import { parseSuggestions } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import type { Engine } from "./engines/types.js";
@@ -146,6 +147,8 @@ const t5 = await (await call("/api/tasks", "POST", { title: "slow", repos: ["web
 await call(`/api/tasks/${t5.id}/run`, "POST");
 const busy = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "concluded" }, UI)).json();
 assert.ok(busy.warn.includes("still running") && existsSync(join(busy.workdir, ".git")));
+assert.equal((await call(`/api/tasks/${t5.id}`, "DELETE")).status, 400);
+assert.ok(existsSync(join(busy.workdir, ".git")));
 await call(`/api/chats/${busy.chat}/stop`, "POST");
 await waitIdle(busy.chat);
 await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "done" });
@@ -178,5 +181,33 @@ assert.equal((await call("/api/connectors", "PUT", { connectors: [{ ...conn("kep
 assert.deepEqual(await (await call("/api/oauth")).json(), ["gone", "kept"]); // a rejected save signs nothing out
 assert.equal((await call("/api/connectors", "PUT", { connectors: [conn("kept")] })).status, 200);
 assert.deepEqual(JSON.parse(readFileSync(join(DATA, "oauth.json"), "utf8")), { kept: entry });
+// same id at a new address, or a brand new connector, never inherits tokens
+writeFileSync(join(DATA, "oauth.json"), JSON.stringify({ kept: entry, fresh: entry }));
+assert.equal((await call("/api/connectors", "PUT", { connectors: [{ ...conn("kept"), url: "https://other.example/mcp" }, conn("fresh")] })).status, 200);
+assert.deepEqual(await (await call("/api/oauth")).json(), []);
+
+// signing out while a token refresh is in flight stays signed out
+let answer = () => {};
+const tokenSrv = createServer((_q, r) => { answer = () => r.end(JSON.stringify({ access_token: "new" })); }).listen(0, "127.0.0.1");
+await new Promise((r) => tokenSrv.once("listening", r));
+writeFileSync(join(DATA, "oauth.json"), JSON.stringify({ kept: { ...entry, tokenUrl: `http://127.0.0.1:${(tokenSrv.address() as { port: number }).port}`, tokens: { access: "a", refresh: "r", expires: 1 } } }));
+const refreshing = withOAuth([conn("kept") as never]);
+await new Promise((r) => setTimeout(r, 200));
+signOut("kept");
+answer();
+assert.ok(!("Authorization" in ((await refreshing)[0].headers ?? {})));
+assert.deepEqual(await (await call("/api/oauth")).json(), []);
+tokenSrv.close();
+
+// another website cannot write, and an unknown host name is refused
+const from = (headers: Record<string, string>, method = "POST") => new Promise<number>((done) => request(`${base}/api/chats`, { method, headers: { ...H, ...headers } }, (r) => { r.resume(); done(r.statusCode!); }).end(method === "POST" ? "{}" : undefined));
+assert.equal(await from({ origin: "https://evil.example" }), 403);
+assert.equal(await from({ origin: "null" }), 403);
+assert.equal(await from({ origin: base }), 200);
+assert.equal(await from({}), 200);
+assert.equal(await from({ host: "evil.example", origin: "http://evil.example" }), 403);
+assert.equal(await from({ host: "evil.example" }, "GET"), 403);
+assert.equal(await from({ host: "box.tail1234.ts.net", origin: "https://box.tail1234.ts.net" }), 200);
+assert.equal(await from({ host: "127.0.0.1:1", origin: "https://box.ts.net", "x-forwarded-host": "box.ts.net" }), 200);
 console.log("smoke ok");
 srv.close(); process.exit(0);

@@ -7,6 +7,7 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 export type AgentEvent =
   | { type: "text"; text: string }      // streamed assistant text (delta or whole block)
   | { type: "tool"; name: string; detail?: string } // a tool call, shown as a one-line note
+  | { type: "toolError"; detail: string } // a failed tool call: not shown, kept so the chat review can learn from it
   | { type: "session"; id: string }      // opaque resume token; core persists it and passes it back as RunOptions.session
   | { type: "error"; message: string }
   | { type: "done" };

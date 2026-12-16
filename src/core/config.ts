@@ -27,6 +27,7 @@ export interface Config {
   apiKeys: Record<string, string>; // keyed by provider id
   providers: Record<string, EngineConfig>; // per-provider extras, keyed by provider id
   connectors: Connector[];
+  allowedHosts: string[]; // extra domain names the web page may be opened on (edit by hand), e.g. behind your own reverse proxy
   disabledSkills: string[]; // skill ids switched off (skills live in ~/.daedalus/data/skills)
 }
 // Starting prompt of the built-in agent; editable in Settings → Agents.
@@ -46,7 +47,7 @@ How to reply: the chat renders Markdown.
 - Explain everything the way you would to a 15-year-old: plain words, no unexplained jargon, a quick everyday comparison when an idea is tricky.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
-const defaults: Config = { agents: [], defaultAgent: DEFAULT_AGENT, cwd: "", workspaces: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [] };
+const defaults: Config = { agents: [], defaultAgent: DEFAULT_AGENT, cwd: "", workspaces: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
 const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
 
 export const loadConfig = (): Config => {

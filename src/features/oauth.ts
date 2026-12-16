@@ -60,9 +60,13 @@ export async function finishOAuth(state: string, code: string) {
   const p = pending.get(state);
   if (!p || p.exp < Date.now()) throw new Error("this sign-in link expired; start again");
   pending.delete(state);
-  const d = read(), e = d[p.id];
+  const e = read()[p.id];
   if (!e) throw new Error("unknown connector");
-  e.tokens = await post(e.tokenUrl, form({ grant_type: "authorization_code", code, redirect_uri: p.redirect, client_id: e.clientId, client_secret: e.clientSecret, code_verifier: p.verifier, resource: p.resource }));
+  const tokens = await post(e.tokenUrl, form({ grant_type: "authorization_code", code, redirect_uri: p.redirect, client_id: e.clientId, client_secret: e.clientSecret, code_verifier: p.verifier, resource: p.resource }));
+  // read again: the file may have changed while we waited, and a stale copy would bring back deleted entries
+  const d = read(), now = d[p.id];
+  if (!now || now.clientId !== e.clientId || now.tokenUrl !== e.tokenUrl) throw new Error("the connector changed during sign-in; start again");
+  now.tokens = tokens;
   write(d);
 }
 
@@ -74,8 +78,12 @@ export async function withOAuth(list: Connector[]) {
     if (c.type !== "http" || !e?.tokens) return c;
     try {
       if (e.tokens.expires && e.tokens.expires < Date.now() + 60_000 && e.tokens.refresh) {
-        e.tokens = { ...(await post(e.tokenUrl, form({ grant_type: "refresh_token", refresh_token: e.tokens.refresh, client_id: e.clientId, client_secret: e.clientSecret, resource: c.url }))), refresh: e.tokens.refresh };
-        write(d);
+        const old = e.tokens.refresh;
+        const t = await post(e.tokenUrl, form({ grant_type: "refresh_token", refresh_token: old, client_id: e.clientId, client_secret: e.clientSecret, resource: c.url }));
+        const now = read(), cur = now[c.id]; // read again: signing out during the request must stick
+        if (!cur?.tokens) return c;
+        if (cur.tokens.refresh === old) { cur.tokens = { ...t, refresh: t.refresh ?? old }; write(now); }
+        e.tokens = cur.tokens;
       }
     } catch (x) { console.error(`oauth refresh for ${c.id}: ${(x as Error).message}`); }
     return { ...c, headers: { ...c.headers, Authorization: `Bearer ${e.tokens.access}` } };

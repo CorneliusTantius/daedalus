@@ -132,6 +132,7 @@ export const patchTask = (id: string, x: any, fromUi = false) => {
 export const deleteTask = (id: string) => {
   const t = loadTasks().find((x) => x.id === id);
   if (!t) return false;
+  if (t.workdir && t.chats.some((c) => getChat(c)?.running)) throw new Error("stop the card's agent before deleting it");
   if (t.workdir && t.root) cleanup(t.id, t.root, t.repos, t.branch ?? branchOf(t.id, t.title));
   write(loadTasks().filter((x) => x.id !== id));
   return true;
