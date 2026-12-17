@@ -8,18 +8,28 @@ const load = () => (lib ??= import('mermaid').then(({ default: m }) => {
   return m;
 }).catch((e) => { lib = undefined; throw e; }));
 
-export async function drawDiagrams(el: HTMLElement) {
+// Start downloading the library as soon as a diagram is announced, while the reply is still streaming.
+export const warmDiagrams = () => load().catch(() => {});
+
+// mermaid renders one diagram at a time; a failed download is tried once more.
+let queue: Promise<unknown> = Promise.resolve();
+const library = () => load().catch(() => new Promise((r) => setTimeout(r, 1500)).then(load));
+
+export function drawDiagrams(el: HTMLElement) {
   const blocks = [...el.querySelectorAll('pre > code.language-mermaid')];
-  if (!blocks.length) return;
-  const mermaid = await load();
-  for (const code of blocks) {
-    try {
-      const { svg } = await mermaid.render(`mmd${++n}`, code.textContent ?? '');
-      const box = Object.assign(document.createElement('div'), { className: 'diagram', innerHTML: svg });
-      // on a narrow screen a wide diagram scrolls rather than shrinking until it cannot be read
-      const pic = box.querySelector('svg');
-      if (pic) pic.style.minWidth = `${0.75 * parseFloat(pic.style.maxWidth || '0')}px`;
-      code.parentElement!.replaceWith(box);
-    } catch { /* what does not parse stays readable as code */ }
-  }
+  if (!blocks.length) return Promise.resolve();
+  return (queue = queue.then(async () => {
+    const mermaid = await library();
+    for (const code of blocks) {
+      if (!code.isConnected) continue; // the text was replaced while this waited
+      try {
+        const { svg } = await mermaid.render(`mmd${++n}`, code.textContent ?? '');
+        const box = Object.assign(document.createElement('div'), { className: 'diagram', innerHTML: svg });
+        // on a narrow screen a wide diagram scrolls rather than shrinking until it cannot be read
+        const pic = box.querySelector('svg');
+        if (pic) pic.style.minWidth = `${0.75 * parseFloat(pic.style.maxWidth || '0')}px`;
+        code.parentElement!.replaceWith(box);
+      } catch { /* what does not parse stays readable as code */ }
+    }
+  }).catch(() => {}));
 }

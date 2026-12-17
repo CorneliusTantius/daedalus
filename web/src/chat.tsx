@@ -4,7 +4,7 @@ import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
 import { splitBlocks, type Part } from './blocks';
-import { drawDiagrams } from './diagrams';
+import { drawDiagrams, warmDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
 import { paletteOpen } from './commands';
@@ -42,6 +42,7 @@ function addCopy(el: HTMLElement) {
 function Md({ text, drawn }: { text: string; drawn: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = md(text);
+  if (text.includes('```mermaid')) warmDiagrams();
   useEffect(() => { addCopy(ref.current!); drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
   return <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }
