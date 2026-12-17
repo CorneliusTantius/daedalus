@@ -28,7 +28,7 @@ const file = () => (dataDir("."), join(DATA, "tasks.json"));
 const read = (): Task[] => {
   try {
     const d = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : {};
-    return (d.tasks ?? []).map((t: Task) => ({ ...t, agent: t.agent ?? "", repos: t.repos ?? [], chats: t.chats ?? (t.chat ? [t.chat] : []), comments: t.comments ?? [] }));
+    return d.tasks ?? [];
   } catch { return []; }
 };
 const write = (tasks: Task[]) => { writeFileSync(file(), JSON.stringify({ tasks }, null, 2)); return tasks; };
