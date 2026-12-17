@@ -24,7 +24,7 @@ function ChatHead() {
         <div class="csub">{m.agent && <b>{m.agent.name}</b>}{chips.map((c) => <span>{c}</span>)}</div>
       </div>
       {st && <span class={'status ' + st} role="status">{st}</span>}
-      <button class="jump" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="search" /><span>Jump to</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd></button>
+      <button class="jump" type="button" aria-label="Search" onClick={() => (paletteOpen.value = true)}><Icon n="search" /><span>Search</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd></button>
     </header>
   );
 }
@@ -90,11 +90,9 @@ function Launch() {
   return (
     <div class="home-wrap">
       <div class="home-head">
-        <span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>
-        <div class="home-title">
-          <h2><span class="home-prompt" aria-hidden="true">&gt;</span>{greet}, ready.</h2>
-          <p class="home-meta">{[ws, agent?.name ?? m.agent?.name, engine].filter(Boolean).join(' · ') || 'Daedalus'}</p>
-        </div>
+        <p class="home-meta"><span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>{[ws, agent?.name ?? m.agent?.name, engine].filter(Boolean).join(' · ') || 'Daedalus'}</p>
+        <h2>{greet}.</h2>
+        <p class="home-ready">Ready when you are.</p>
       </div>
       <div class="home-stats">
         <button type="button" class={'home-stat hud' + (needs.length ? ' warn' : '')} onClick={() => go('tasks')}><b>{needs.length}</b><span>needs you</span></button>
@@ -103,15 +101,15 @@ function Launch() {
       </div>
       {needs.length > 0 && <Deck cards={needs} open={() => go('tasks')} />}
       {recent.length > 0 && <section>
-        <h3 class="tag home-sec">Jump back in</h3>
+        <h3 class="tag home-sec">Recent</h3>
         <ul class="home-list" aria-label="Recent chats">
           {recent.map((c) => <li><button type="button" class="home-row" onClick={() => openChat(c.id)}>
             {c.running ? <span class="dot" role="img" aria-label="running" /> : <span class="home-pad" aria-hidden="true" />}
-            <span class="t">{c.title}</span><span class="hint">{c.agent.name} · {ago(c.updatedAt)}</span>
+            <span class="t">{c.title}</span><span class="meta">{c.agent.name} · {ago(c.updatedAt)}</span>
           </button></li>)}
         </ul>
       </section>}
-      <p class="home-keys"><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}</kbd> <kbd>K</kbd> <span class="hint">jump anywhere</span></p>
+      <p class="home-keys"><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}</kbd> <kbd>K</kbd> <span class="hint">search anywhere</span></p>
     </div>
   );
 }

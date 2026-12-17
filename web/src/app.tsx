@@ -22,24 +22,23 @@ import { ChatView } from './chat';
 import { Palette, paletteOpen } from './commands';
 import { Snow } from './snow';
 
-// Screens, as a slim rail (a bottom bar on phones). A badge means something there is waiting for you or running.
-function Rail() {
-  const badge: Partial<Record<string, number>> = { tasks: tasks.value.filter((t) => t.lane === 'review').length };
-  const live = chats.value.some((c) => c.running);
+const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
+const needYou = () => tasks.value.filter((t) => t.lane === 'review').length;
+
+// Phones only: the first screens as a bottom bar; the rest are one tap away in the palette.
+function TabBar() {
+  const live = chats.value.some((c) => c.running), badge = needYou();
   return (
-    <nav class="rail" aria-label="Screens">
-      <span class="brand" aria-hidden="true"><Icon n="logo" /></span>
-      {NAV.map((n, i) => (
-        <button class={(view.value === n.view ? 'rbtn on' : 'rbtn') + (i > 2 ? ' wide-only' : '')} type="button" title={n.label} aria-current={view.value === n.view ? 'page' : undefined}
+    <nav class="tabbar" aria-label="Screens">
+      {NAV.slice(0, 3).map((n) => (
+        <button class={view.value === n.view ? 'tbtn on' : 'tbtn'} type="button" aria-current={view.value === n.view ? 'page' : undefined}
           onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
           <Icon n={n.icon} /><span>{n.label}</span>
-          {!!badge[n.view] && <em class="badge">{badge[n.view]}</em>}
+          {n.view === 'tasks' && !!badge && <em class="nbadge">{badge}</em>}
           {n.view === 'chat' && live && <span class="dot" role="img" aria-label="running" />}
         </button>
       ))}
-      <span class="grow wide-only" />
-      <button class="rbtn narrow-only" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="menu" /><span>More</span></button>
-      <button class="rbtn wide-only" type="button" title="Settings" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
+      <button class="tbtn" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="menu" /><span>More</span></button>
     </nav>
   );
 }
@@ -91,13 +90,27 @@ function Sidebar() {
       }}><Icon n="trash" /></button>
     </li>
   );
+  const live = chats.value.filter((c) => c.running).length, badge = needYou();
   return (
-    <aside class={drawer.value ? 'side open' : 'side'} aria-label="Chats">
+    <aside class={drawer.value ? 'side open' : 'side'} aria-label="Sidebar">
       <div class="shead">
-        <span class="wordmark">daedalus</span>
-        <button class="ico" type="button" aria-label="New chat" title="New chat" onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(); } }}><Icon n="plus" /></button>
+        <span class="brandmark" aria-hidden="true"><Icon n="logo" /></span>
+        <span class="wordmark">Daedalus</span>
+        <span class="grow" />
+        {live > 0 && <span class="livecount" title={`${live} running`}><span class="dot" aria-hidden="true" />{live}</span>}
       </div>
-      <div class="slist">
+      <button class="snew" type="button" onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(); } }}><Icon n="plus" />New chat</button>
+      <button class="ssearch" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="search" />Search<kbd>{MOD} K</kbd></button>
+      <nav class="snav" aria-label="Screens">
+        {NAV.filter((n) => n.view !== 'chat').map((n) => (
+          <button class={view.value === n.view ? 'nitem on' : 'nitem'} type="button" aria-current={view.value === n.view ? 'page' : undefined}
+            onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
+            <Icon n={n.icon} /><span>{n.label}</span>
+            {n.view === 'tasks' && !!badge && <em class="nbadge" aria-label={`${badge} need you`}>{badge}</em>}
+          </button>
+        ))}
+      </nav>
+      <div class="slist" aria-label="Chats">
         {groups.map((g) => {
           const list = g.list, open = isOpen(g.key);
           return (
@@ -113,6 +126,9 @@ function Sidebar() {
             </section>
           );
         })}
+      </div>
+      <div class="sfoot">
+        <button class="nitem" type="button" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
       </div>
     </aside>
   );
@@ -217,9 +233,9 @@ export function App() {
   return (
     <>
       <div class={chat ? 'shell chatting' : 'shell'}>
-        <Rail />
-        {chat && <Sidebar />}
-        {chat && drawer.value && <div class="scrim" onClick={() => (drawer.value = false)} />}
+        <Sidebar />
+        <TabBar />
+        {drawer.value && <div class="scrim" onClick={() => (drawer.value = false)} />}
         <main class={chat ? 'chat' : ''} key={view.value}>
           {view.value === 'agents' ? <AgentsPage />
             : view.value === 'connectors' ? <ConnectorsPage />
