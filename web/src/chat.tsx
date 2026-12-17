@@ -139,14 +139,18 @@ function Log() {
   const stick = useRef(true);
   const [away, setAway] = useState(false); // scrolled up: offer the way back
   const list = items.value;
-  // Per reply: everything up to its last tool call (the agent's running commentary and the calls) folds into one collapsible; the text after it is the answer.
+  // Per reply: everything folds into one collapsible (tool calls and the agent's running commentary) except its last text, the answer, which shows below it.
+  // While the reply is still running, text followed by more tool calls is not the answer yet.
   const groups: (Item | Item[])[] = [];
   for (let from = 0; from < list.length;) {
     let to = list.findIndex((i, k) => k > from && i.kind === 'user'); if (to < 0) to = list.length;
-    const seg = list.slice(from, to), last = seg.findLastIndex((i) => i.kind === 'tool');
-    const fold = seg.slice(0, last + 1);
-    if (last >= 0) groups.push(fold.filter((i) => i.kind === 'tool' || i.kind === 'bot'));
-    groups.push(...fold.filter((i) => i.kind !== 'tool' && i.kind !== 'bot'), ...seg.slice(last + 1));
+    const seg = list.slice(from, to), live = running.value && to === list.length;
+    let ans = seg.findLastIndex((i) => i.kind === 'bot');
+    if (live && seg.findLastIndex((i) => i.kind === 'tool') > ans) ans = -1;
+    const fold = seg.filter((i, k) => k !== ans && (i.kind === 'tool' || i.kind === 'bot'));
+    if (fold.some((i) => i.kind === 'tool')) groups.push(fold);
+    else if (fold.length) groups.push(...fold);
+    groups.push(...seg.filter((i, k) => k === ans || i.kind !== 'tool' && i.kind !== 'bot'));
     from = to;
   }
   const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
