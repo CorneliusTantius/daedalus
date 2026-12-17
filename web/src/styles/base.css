@@ -3,8 +3,8 @@
   --bg:#050607;--surface:#0a0c0f;--surface2:#0f1215;--surface3:#161a1f;
   --line:#181c21;--line2:#262c34;
   --fg:#eef2f6;--fg2:#b6bfca;--mute:#6f7a89;
-  --acc:#19f5d0;--acc-ink:#021512;--acc-soft:#08201d;
-  --hot:#19f5d0;--warn:#ffc35a;--err:#ff4d6d;--ok:#19f5d0;
+  --acc:#d4ff3f;--acc-ink:#141a00;--acc-soft:#1b2110;
+  --hot:#3ee6d0;--warn:#ffc35a;--err:#ff4d6d;--ok:#d4ff3f;
   --glow:0 0 16px -4px color-mix(in srgb,var(--acc) 70%,transparent);
   --glow-hot:0 0 16px -4px color-mix(in srgb,var(--acc) 70%,transparent);
   --shadow:0 16px 40px -16px #000;
@@ -116,3 +116,5 @@ dialog.confirm .btn{min-width:5rem}
 h1,h2,h3{letter-spacing:-.03em}
 .btn.primary{box-shadow:var(--glow)}
 .chip{border-radius:4px}
+.diagram p{margin:0}
+.diagram .nodeLabel,.diagram .edgeLabel{font-family:system-ui,sans-serif}
