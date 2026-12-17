@@ -452,10 +452,8 @@ assert.deepEqual(selectKey("ArrowUp", { open: true, active: 2 }, 3, 0), { open: 
 assert.deepEqual(selectKey("Enter", { open: true, active: 2 }, 3, 0), { open: false, active: 2, pick: 2 });
 assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: false, active: 2 });
 // sidebar groups: only the default agent's starts open; a toggle by hand wins, even if the default changes
-assert.deepEqual(["daedalus", "coder", "x:Other"].map((k) => groupOpen(new Map(), k, "daedalus")), [true, false, false]);
-assert.equal(groupOpen(new Map([["coder", true]]), "coder", "daedalus"), true);
-assert.equal(groupOpen(new Map([["daedalus", false]]), "daedalus", "daedalus"), false);
-assert.equal(groupOpen(new Map([["coder", true]]), "coder", "coder"), true);
+assert.equal(groupOpen(new Map(), "coder"), true);
+assert.equal(groupOpen(new Map([["coder", false]]), "coder"), false);
 // every engine's agent is told its chat id, so the cards it makes can report back
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
