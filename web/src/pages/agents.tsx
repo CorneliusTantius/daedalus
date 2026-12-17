@@ -58,7 +58,7 @@ function ModelPick({ id, label, value, same, onChange }: { id: string; label: st
             ...(same !== undefined ? [{ value: '', label: same }] : []),
             ...(loading ? [{ value: value, label: 'Loading…' }] : []),
             ...ready.map((a) => ({ value: a.id + ':', label: `${a.label} · default` })),
-            ...(models ?? []).map((m) => ({ value: m.ref, label: `${m.label} · ${m.accountLabel}` })),
+            ...(models ?? []).filter((m) => ready.some((a) => a.id === m.account)).map((m) => ({ value: m.ref, label: `${m.label} · ${m.accountLabel}` })),
             { value: CUSTOM, label: 'Custom…' },
           ]} />
         <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(true)}><Icon n="refresh" /></button>
