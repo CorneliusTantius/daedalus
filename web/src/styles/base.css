@@ -110,3 +110,4 @@ dialog.confirm .btn{min-width:5rem}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .hud::before,.cbox::before{display:none}
+.diagram .label{font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
