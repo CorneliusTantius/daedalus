@@ -3,10 +3,10 @@
   --bg:#06080c;--surface:#0b0f16;--surface2:#111723;--surface3:#18202f;
   --line:#1b2331;--line2:#2a3547;
   --fg:#e7eef8;--fg2:#b4c0d3;--mute:#7887a0;
-  --acc:#d4ff3f;--acc-ink:#141a00;--acc-soft:#1b2110;
+  --acc:#c5e063;--acc-ink:#141a00;--acc-soft:#1b2110;
   --hot:#3ee6d0;--warn:#ffc35a;--err:#ff6472;--ok:#d4ff3f;
-  --glow:0 0 0 1px var(--acc),0 0 18px -4px color-mix(in srgb,var(--acc) 55%,transparent);
-  --glow-hot:0 0 14px -2px color-mix(in srgb,var(--hot) 60%,transparent);
+  --glow:none;
+  --glow-hot:none;
   --shadow:0 16px 40px -16px #000;
   --grid:#ffffff06;
   --r:8px;--r2:14px;--ctl:2.25rem;--gap:.5rem;--ic:1.05rem;
@@ -16,7 +16,7 @@
 }
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 html,body,#app{height:100%;margin:0}
-body{background:radial-gradient(60rem 28rem at 50% -8rem,color-mix(in srgb,var(--hot) 7%,transparent),transparent),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/100% 3rem,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/3rem 100%,var(--bg);background-attachment:fixed;color:var(--fg);font:14.5px/1.55 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{background:var(--bg);color:var(--fg);font:14.5px/1.55 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3,h4{font-weight:600;letter-spacing:-.015em;text-wrap:balance}
 a{color:var(--acc)}
@@ -34,7 +34,7 @@ a{color:var(--acc)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--gap);height:var(--ctl);padding:0 .9rem;white-space:nowrap;background:var(--surface2);border:1px solid var(--line);border-radius:var(--r);font-size:.86rem;font-weight:500;cursor:pointer;transition:border-color .15s,background .15s,color .15s,transform .08s,box-shadow .15s}
 .btn:hover{border-color:var(--line2);background:var(--surface3)}
 .btn:active:not(:disabled),.ico:active:not(:disabled){transform:translateY(1px)}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
 .btn.primary:hover{background:color-mix(in srgb,var(--acc) 85%,#fff)}
 .btn.primary:focus-visible{clip-path:none}
 .btn.danger{background:transparent;border-color:color-mix(in srgb,var(--err) 50%,transparent);color:var(--err)}
@@ -106,5 +106,7 @@ dialog.confirm .btn{min-width:5rem}
 .hud:hover,.hud:focus-within,.cbox:focus-within{--tick:var(--acc)}
 /* section tag: "// NAME" in mono caps */
 .tag{font:500 .66rem/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-.tag::before{content:"// ";color:var(--acc);opacity:.7}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.hud::before,.cbox::before{display:none}

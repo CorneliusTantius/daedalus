@@ -62,7 +62,7 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
   const { body, choices } = splitChoices(text);
   return (
     <div class={choices.length ? 'msg bot decision' : 'msg bot'}>
-      {choices.length > 0 && <span class="tag">// Decision</span>}
+      {choices.length > 0 && <span class="tag">Decision</span>}
       {splitBlocks(body).map((p) => p.kind === 'md' ? <Md text={p.text} drawn={drawn} /> : <Block p={p} />)}
       {choices.length > 0 && <div class="choices">
         {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}
