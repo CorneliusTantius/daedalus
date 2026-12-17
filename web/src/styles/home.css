@@ -39,3 +39,4 @@ button.home-stat{cursor:pointer}
 .deck-reply input{flex:1;min-width:0}
 .deck-acts{display:flex;align-items:center;gap:.5rem}
 .deck-pager{margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font:500 .72rem var(--mono);color:var(--mute)}
+.deck-title{background:none;border:0;padding:0;margin:0;font:inherit;font-weight:600;color:var(--fg);text-align:left;cursor:pointer}

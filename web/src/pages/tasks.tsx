@@ -9,12 +9,40 @@ import { agentLabel } from '../label';
 
 const APPROVE = 'Mark this done? Its worktrees are removed. Nothing is merged or pushed, and a branch that is not pushed is kept.';
 
+// Cards waiting for you, one at a time. The shown card stays put when others arrive; replying sends it back to its agent.
+export function Deck({ cards, open }: { cards: Task[]; open: (t: Task) => void }) {
+  const [id, setId] = useState(cards[0].id);
+  const [text, setText] = useState('');
+  const i = Math.max(0, cards.findIndex((c) => c.id === id));
+  const t = cards[i];
+  const c = t.comments[t.comments.length - 1];
+  const step = (d: number) => setId(cards[(i + d + cards.length) % cards.length].id);
+  const act = (f: () => Promise<unknown>) => f().then(() => setText('')).catch((e) => fail(e));
+  return (
+    <section class="deck" onKeyDown={(e) => { if (e.target instanceof HTMLInputElement) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); }}>
+      <h3 class="tag home-sec">Needs you</h3>
+      <div class="deck-card hud">
+        <div class="home-line"><button type="button" class="t deck-title" onClick={() => open(t)}>{t.title}</button><span class="hint">{agentLabel(t.agent)}</span></div>
+        <p class={t.error ? 'deck-body err' : 'deck-body'}>{t.error ?? c?.text ?? 'Waiting for you.'}</p>
+        <form class="deck-reply" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) act(async () => { await commentTask(t.id, v); await updateTask(t.id, { lane: 'working' }); }); }}>
+          <input value={text} placeholder="Anything to add?" aria-label="Reply to the agent" onInput={(e) => setText(e.currentTarget.value)} />
+          <button class="btn" type="submit" disabled={!text.trim()}>Send back</button>
+        </form>
+        <div class="deck-acts">
+          {t.error ? <button class="btn" type="button" onClick={() => act(() => runTaskNow(t.id))}>Retry</button> : <button class="btn pri" type="button" onClick={() => askConfirm(APPROVE).then((ok) => { if (ok) act(() => updateTask(t.id, { lane: 'done' })); })}>Done</button>}
+          {t.chat && <button class="btn" type="button" onClick={async () => { if (await go('chat')) openChat(t.chat!); }}>Chat</button>}
+          {cards.length > 1 && <span class="deck-pager"><button class="ico" type="button" aria-label="Previous card" onClick={() => step(-1)}>‹</button><span>{i + 1} / {cards.length}</span><button class="ico" type="button" aria-label="Next card" onClick={() => step(1)}>›</button></span>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // Tasks: a plain list. Needs you first, then Working, then Done. Click one to open it.
 export function TasksPage() {
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState<Task | undefined>();
   const [all, setAll] = useState(false); // Done list expanded
-  const approve = async (t: Task) => { if (await askConfirm(APPROVE)) updateTask(t.id, { lane: 'done' }).catch(fail); };
   const groups: [Lane, string][] = [['review', 'Needs you'], ['working', 'Working'], ['done', 'Done']];
   const none = !tasks.value.length && !adding;
   return (
@@ -26,11 +54,12 @@ export function TasksPage() {
         {groups.map(([lane, label]) => {
           const list = tasks.value.filter((t) => t.lane === lane).reverse();
           if (!list.length) return null;
+          if (lane === 'review') return <Deck cards={list} open={setEdit} />;
           const shown = lane === 'done' && !all ? list.slice(0, 5) : list;
           return (
             <div class="tgroup" data-lane={lane}>
               <div class="tag">{label} <span class="tcount">{list.length}</span></div>
-              <ul aria-label={label}>{shown.map((t) => <Row t={t} edit={() => setEdit(t)} approve={() => approve(t)} />)}</ul>
+              <ul aria-label={label}>{shown.map((t) => <Row t={t} edit={() => setEdit(t)} />)}</ul>
               {lane === 'done' && list.length > 5 && !all && <button class="clink" type="button" onClick={() => setAll(true)}>Show all {list.length}</button>}
             </div>
           );
@@ -41,7 +70,7 @@ export function TasksPage() {
   );
 }
 
-function Row({ t, edit, approve }: { t: Task; edit: () => void; approve: () => void }) {
+function Row({ t, edit }: { t: Task; edit: () => void }) {
   const running = !!t.chat && !!chats.value.find((c) => c.id === t.chat)?.running;
   const last = t.comments[t.comments.length - 1];
   return (
@@ -53,7 +82,6 @@ function Row({ t, edit, approve }: { t: Task; edit: () => void; approve: () => v
       </button>
       {running && <span class="work"><i />Working</span>}
       {t.agent && <span class="chip">{agentLabel(t.agent)}</span>}
-      {t.lane === 'review' && <button class="btn primary" type="button" onClick={approve}>Done</button>}
     </li>
   );
 }

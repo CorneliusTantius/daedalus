@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, commentTask, runTaskNow, updateTask, type Item, type Task } from './state';
+import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -7,6 +7,7 @@ import { drawDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
 import { paletteOpen } from './commands';
+import { Deck } from './pages/tasks';
 
 function ChatHead() {
   const chat = chats.value.find((c) => c.id === chatId.value);
@@ -52,35 +53,6 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
   );
 }
 
-// Cards waiting for you, one at a time. The shown card stays put when others arrive; replying sends it back to its agent.
-function Deck({ cards }: { cards: Task[] }) {
-  const [id, setId] = useState(cards[0].id);
-  const [text, setText] = useState('');
-  const i = Math.max(0, cards.findIndex((c) => c.id === id));
-  const t = cards[i];
-  const c = t.comments[t.comments.length - 1];
-  const step = (d: number) => setId(cards[(i + d + cards.length) % cards.length].id);
-  const act = (f: () => Promise<unknown>) => f().then(() => setText('')).catch((e) => toast(e.message, 'err'));
-  return (
-    <section class="deck" onKeyDown={(e) => { if (e.target instanceof HTMLInputElement) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); }}>
-      <h3 class="tag home-sec">Needs you</h3>
-      <div class="deck-card hud">
-        <div class="home-line"><b class="t">{t.title}</b><span class="hint">{agentLabel(t.agent)}</span></div>
-        <p class={t.error ? 'deck-body err' : 'deck-body'}>{t.error ?? c?.text ?? 'Waiting for you.'}</p>
-        <form class="deck-reply" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) act(async () => { await commentTask(t.id, v); await updateTask(t.id, { lane: 'working' }); }); }}>
-          <input value={text} placeholder="Anything to add?" aria-label="Reply to the agent" onInput={(e) => setText(e.currentTarget.value)} />
-          <button class="btn" type="submit" disabled={!text.trim()}>Send back</button>
-        </form>
-        <div class="deck-acts">
-          {t.error ? <button class="btn" type="button" onClick={() => act(() => runTaskNow(t.id))}>Retry</button> : <button class="btn pri" type="button" onClick={() => act(() => updateTask(t.id, { lane: 'done' }))}>Done</button>}
-          {t.chat && <button class="btn" type="button" onClick={() => openChat(t.chat!)}>Chat</button>}
-          {cards.length > 1 && <span class="deck-pager"><button class="ico" type="button" aria-label="Previous card" onClick={() => step(-1)}>‹</button><span>{i + 1} / {cards.length}</span><button class="ico" type="button" aria-label="Next card" onClick={() => step(1)}>›</button></span>}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // What shows in a chat with no messages yet: a mission-control home (what needs you, what runs, where you left off).
 function Launch() {
   const m = chatMeta.value;
@@ -110,7 +82,7 @@ function Launch() {
         <button type="button" class={'home-stat hud' + (working ? ' hot' : '')} onClick={() => go('tasks')}><b>{working}</b><span>working</span></button>
         <div class="home-stat hud"><b>{chats.value.length}</b><span>chats</span></div>
       </div>
-      {needs.length > 0 && <Deck cards={needs} />}
+      {needs.length > 0 && <Deck cards={needs} open={() => go('tasks')} />}
       {recent.length > 0 && <section>
         <h3 class="tag home-sec">Jump back in</h3>
         <ul class="home-list" aria-label="Recent chats">
