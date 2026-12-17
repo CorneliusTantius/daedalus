@@ -101,6 +101,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .seg .btn{height:1.7rem;min-width:2.5rem;padding:0 .75rem;font-size:.78rem;background:none;border-color:transparent}
   .seg .btn:hover:not(:disabled){transform:none;background:var(--surface2);border-color:transparent}
   .seg .btn.on{background:var(--acc-soft);border-color:transparent;color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .acctabs{margin:.3rem 0 1.4rem}
   .uses{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
   .uses li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
   .uses li:last-child{border-bottom:0}
@@ -147,7 +148,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   :is(.page,dialog.settings)>form>.row{padding:.6rem 1.1rem}
   :is(dialog,.page) .sbody{flex-direction:column}
   :is(dialog,.page) .tabs,:is(dialog,.page) .tabs.lister{flex-direction:row;align-items:stretch;width:auto;overflow-x:auto;overflow-y:hidden;padding:.6rem 1rem;gap:.4rem;border-right:0;border-bottom:1px solid var(--line)}
-  :is(dialog,.page) .grp{display:none}
+  :is(dialog,.page) .grp,dialog.settings .tabs{display:none}
   :is(dialog,.page) .tabs>.tab{width:auto;flex:none;white-space:nowrap}
   :is(dialog,.page) .lister ul{flex-direction:row}
   :is(dialog,.page) .lister li{flex:none;width:12.5rem}

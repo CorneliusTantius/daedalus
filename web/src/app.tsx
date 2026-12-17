@@ -166,14 +166,12 @@ function SettingsModal() {
       }
     } catch (x) { toastError(x); } finally { setBusy(false); }
   };
-  const tabs: [string, string, string][] = accounts.value.map((p): [string, string, string] => ['Accounts', 'p:' + p.id, p.label]);
-  const groups = ['Accounts'];
+  const tabs = accounts.value.map((p) => 'p:' + p.id);
   const onKey = (e: KeyboardEvent) => {
     const k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
     if (!k) return;
     e.preventDefault();
-    const i = tabs.findIndex((t) => t[1] === tab);
-    const n = tabs[(i + k + tabs.length) % tabs.length][1];
+    const n = tabs[(tabs.indexOf(tab) + k + tabs.length) % tabs.length];
     settingsTab.value = n;
     setTimeout(() => document.getElementById('tab-' + n)?.focus());
   };
@@ -182,18 +180,20 @@ function SettingsModal() {
       <form onSubmit={save}>
         <h2 id="dlgTitle">Settings</h2>
         <div class="sbody">
-          <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
-            {groups.map((g) => <>
-              <div class="grp" aria-hidden="true">{g}</div>
-              {tabs.filter((t) => t[0] === g).map(([, id, label]) => (
-                <button type="button" role="tab" id={'tab-' + id} aria-selected={tab === id} aria-controls="panel" tabIndex={tab === id ? 0 : -1}
-                  class={tab === id ? 'tab on' : 'tab'} onClick={() => (settingsTab.value = id)}>{label}</button>
+          <nav class="tabs" aria-label="Settings sections">
+            <button type="button" class="tab on" aria-current="page">Accounts</button>
+          </nav>
+          <div class="panel">
+            <div class="seg acctabs" role="tablist" aria-label="Accounts" onKeyDown={onKey}>
+              {accounts.value.map((p) => (
+                <button type="button" role="tab" id={'tab-p:' + p.id} aria-selected={tab === 'p:' + p.id} aria-controls="panel" tabIndex={tab === 'p:' + p.id ? 0 : -1}
+                  class={tab === 'p:' + p.id ? 'btn on' : 'btn'} onClick={() => (settingsTab.value = 'p:' + p.id)}>{p.label}</button>
               ))}
-            </>)}
-          </div>
-          <div class="panel" role="tabpanel" id="panel" aria-labelledby={'tab-' + tab} tabIndex={0}>
+            </div>
+            <div role="tabpanel" id="panel" aria-labelledby={'tab-' + tab}>
             {prov && drafts[prov.id] && <AccountPane p={prov} d={drafts[prov.id]}
               setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
+            </div>
           </div>
         </div>
         <div class="row">
