@@ -48,7 +48,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   input:not([type=checkbox],[type=radio]),textarea,.sel{width:100%;min-width:0;height:var(--ctl);padding:0 .7rem;background:var(--bg);border:1px solid var(--line2);border-radius:var(--r);font-size:.9rem;outline:none;transition:border-color .15s,box-shadow .15s}
   textarea{height:auto;min-height:5rem;padding:.6rem .75rem;line-height:1.5;resize:vertical}
   textarea.mono{font:.84rem/1.6 var(--mono)}
-  textarea.memory{min-height:62vh;font:13px/1.7 var(--mono)}
+  textarea.memory{min-height:40vh;font:13px/1.7 var(--mono)}
   :is(input:not([type=checkbox],[type=radio]),textarea,.sel):disabled{opacity:.5;cursor:default}
   :is(input:not([type=checkbox],[type=radio]),textarea,.sel):focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
   .sel{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;cursor:pointer}
