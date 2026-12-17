@@ -141,11 +141,11 @@ function Log() {
   // Per reply: everything folds into one collapsible (tool calls and the agent's running commentary) except its last text, the answer, which shows below it.
   // While the reply is still running, text followed by more tool calls is not the answer yet.
   const groups: (Item | Item[])[] = [];
-  let lastStart = 0; // where the newest exchange starts in groups
+  const starts: number[] = []; // where each exchange (a message and its reply) starts in groups
   for (let from = 0; from < list.length;) {
     let to = list.findIndex((i, k) => k > from && i.kind === 'user'); if (to < 0) to = list.length;
     const seg = list.slice(from, to), live = running.value && to === list.length;
-    lastStart = groups.length;
+    starts.push(groups.length);
     let ans = seg.findLastIndex((i) => i.kind === 'bot');
     if (live && seg.findLastIndex((i) => i.kind === 'tool') > ans) ans = -1;
     const fold = seg.filter((i, k) => k !== ans && (i.kind === 'tool' || i.kind === 'bot'));
@@ -155,11 +155,13 @@ function Log() {
     groups.push(...seg.filter((i, k) => k === ans || !['tool', 'bot', 'user'].includes(i.kind)));
     from = to;
   }
-  const [all, setAll] = useState(false); // older exchanges stay hidden until asked for
-  useEffect(() => setAll(false), [chatId.value]);
-  const shown = all ? groups : groups.slice(lastStart);
+  const [at, setAt] = useState<number | null>(null); // the exchange being read; null follows the newest
+  useEffect(() => setAt(null), [chatId.value]);
+  const n = starts.length, cur = Math.min(at ?? n - 1, n - 1);
+  const shown = groups.slice(starts[cur] ?? 0, starts[cur + 1]);
+  const page = (d: number) => { const k = cur + d; if (k >= 0 && k < n) { stick.current = false; setAt(k === n - 1 ? null : k); ref.current?.scrollTo({ top: 0 }); } };
   const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
-  useLayoutEffect(follow, [list, chatId.value]);
+  useLayoutEffect(follow, [list, chatId.value, cur]);
   const lastUser = list.findLastIndex((i) => i.kind === 'user');
   useEffect(() => { stick.current = true; setAway(false); }, [chatId.value]);
   return (
@@ -167,7 +169,6 @@ function Log() {
       <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!stick.current); }}>
         {!list.length && <Launch />}
-        {lastStart > 0 && !all && <button class="clink earlier" type="button" onClick={() => setAll(true)}>Show earlier messages</button>}
         {shown.map((g) => {
           if (!Array.isArray(g)) {
             if (g.kind === 'bot') return <Bot text={g.text} open={!running.value && list.indexOf(g) > lastUser} drawn={follow} />;
@@ -193,6 +194,11 @@ function Log() {
         })}
         {running.value && list[list.length - 1]?.kind !== 'bot' && <div class="typing" role="status" aria-label="Working"><i /><i /><i /></div>}
       </div>
+      {n > 1 && <div class="pager" role="group" aria-label="Messages">
+        <button class="ico" type="button" aria-label="Older" disabled={cur === 0} onClick={() => page(-1)}><Icon n="chevron" /></button>
+        <span>{cur + 1} / {n}</span>
+        <button class="ico" type="button" aria-label="Newer" disabled={cur === n - 1} onClick={() => page(1)}><Icon n="chevron" /></button>
+      </div>}
       {away && <button class="down" type="button" aria-label="Scroll to latest" title="Latest" onClick={() => { const el = ref.current!; stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); }}><Icon n="chevron" /></button>}
     </div>
   );

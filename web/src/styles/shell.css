@@ -178,4 +178,8 @@ dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;borde
 .blk-steps li.done{color:var(--mute)}
 .blk-steps li.doing span{border-color:var(--acc);box-shadow:var(--glow)}
 
-.earlier{align-self:center;margin-bottom:.5rem}
+
+.pager{position:absolute;right:1rem;top:.5rem;z-index:2;display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.2rem;background:var(--surface2);border:1px solid var(--line);border-radius:var(--r2);font:500 .68rem var(--mono);color:var(--mute)}
+.pager .ico{width:1.7rem;height:1.7rem}
+.pager .ico:first-child .icon{transform:rotate(-90deg)}
+.pager .ico:last-child .icon{transform:rotate(90deg)}
