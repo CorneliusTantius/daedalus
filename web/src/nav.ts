@@ -8,5 +8,4 @@ export const NAV: { view: View; label: string; icon: string }[] = [
   { view: 'connectors', label: 'Connectors', icon: 'plug' },
   { view: 'routines', label: 'Routines', icon: 'clock' },
   { view: 'memory', label: 'Memory', icon: 'book' },
-  { view: 'improve', label: 'Improve', icon: 'refresh' },
 ];

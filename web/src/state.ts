@@ -42,12 +42,10 @@ export const LANES = [['todo', 'To do'], ['ready', 'Ready'], ['progress', 'In pr
 export type Lane = (typeof LANES)[number][0];
 export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; origin?: string; createdAt: number }
 export const tasks = signal<Task[]>([]);
-export interface Suggestion { id: string; kind: 'memory' | 'skill' | 'prompt'; why: string; chat: string; target: string; text: string; description?: string; before?: string }
-export const improve = signal<{ enabled: boolean; after: number; pending: Suggestion[]; applied: Suggestion[]; lastError?: string }>({ enabled: true, after: 10, pending: [], applied: [] });
 export const boardSettings = signal({ max: 5, deleteChats: false });
 export const lanes = signal<Record<Lane, boolean>>({ todo: false, ready: false, progress: false, review: false, done: false, concluded: false });
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines' | 'tasks' | 'improve';
+export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines' | 'tasks';
 export const view = signal<View>('chat');
 export const guard = { dirty: false };
 export async function go(v: View) {
@@ -141,10 +139,10 @@ export async function newChat(agent?: string) {
 
 export async function init() {
   try {
-    const [, s, p, c, k, mem, rt, oa, tk, ln, mx, imp] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings'), api<typeof improve.value>('/improve')]);
-    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx; improve.value = imp;
+    const [, s, p, c, k, mem, rt, oa, tk, ln, mx] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings')]);
+    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadImprove().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
+    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
     // the board changes on its own while agents hand cards on, so it refreshes faster
     if (!boardPoll) boardPoll = setInterval(() => { // a chat also watches the cards it made
       const watching = view.value === 'chat' && (running.value || tasks.value.some((t) => t.origin === chatId.value && t.lane !== 'concluded'));
@@ -309,12 +307,3 @@ export async function setBoardSettings(patch: Partial<{ max: number; deleteChats
 }
 export const getRepos = (agent: string) => api<{ root: string; repos: string[] }>(`/repos?agent=${encodeURIComponent(agent)}`);
 
-// Accepting a suggestion changes memory, skills or an agent's prompt, so those are reloaded with it.
-const reloadImprove = async () => { improve.value = await api('/improve'); };
-export async function setImprove(patch: Partial<{ enabled: boolean; after: number }>) { improve.value = await api('/improve', 'PUT', patch); }
-export async function actImprove(id: string, action: 'accept' | 'discard' | 'undo') {
-  try { improve.value = await api(`/improve/${id}/${action}`, 'POST', {}); } finally {
-    const [s, k, mem] = await Promise.all([api<Settings>('/settings'), api<Skill[]>('/skills'), api<{ text: string }>('/memory')]);
-    settings.value = s; skills.value = k; memory.value = mem.text;
-  }
-}

@@ -7,7 +7,7 @@ import { loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
 import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
-import { actImprove, loadImprove, maybeReview, setImprove } from "./features/improve.js";
+import { maybeReview } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
 import { detectImport, runImport } from "./engines/importer.js";
@@ -126,17 +126,6 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/memory" && m === "PUT") {
     const b = await readBody(req);
     try { return json(res, 200, { text: saveMemory(b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
-  }
-  if (p === "/api/improve" && m === "GET") return json(res, 200, loadImprove());
-  const im = /^\/api\/improve(?:\/([^/]+)\/(accept|discard|undo))?$/.exec(p);
-  if (im && (m === "PUT" || m === "POST")) {
-    // agents have a shell and could call this; only the web page may approve changes to prompts, skills and memory
-    if (req.headers["x-daedalus-ui"] !== "1") throw new HttpError(400, "only you can change this, from the web page");
-    try {
-      const out = m === "PUT" && !im[1] ? setImprove(await readBody(req)) : m === "POST" && im[1] ? actImprove(im[1], im[2] as "accept" | "discard" | "undo") : undefined;
-      if (!out) throw new HttpError(404, "not found");
-      return json(res, 200, out);
-    } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
   }
   if (p === "/api/tasks" && m === "GET") return json(res, 200, loadTasks());
   if (p === "/api/lanes" && m === "GET") return json(res, 200, loadLanes());

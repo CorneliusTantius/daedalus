@@ -14,7 +14,7 @@ import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./engines/claude-login.js";
-import { addPending, parseSuggestions, reviewPrompt } from "./features/improve.js";
+import { applySuggestions, parseSuggestions, reviewPrompt } from "./features/improve.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
@@ -317,26 +317,21 @@ const { agents: was } = await (await call("/api/settings")).json();
 assert.equal((await call("/api/settings", "PUT", { agents: was.map((a: object, i: number) => (i ? a : { ...a, description: "  [personal] helper  " })) })).status, 200);
 assert.equal((await (await call("/api/settings")).json()).agents[0].description, "[personal] helper");
 
-// auto-improve: bad or unchanged suggestions are dropped; only the web page approves; a stale prompt edit is refused
-const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
+// auto-improve: bad or unchanged suggestions are dropped, the rest apply at once and are logged with what they replaced
+writeFileSync(join(DATA, "memory.md"), "# Memory\n- Likes spaces\n");
+const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");
-assert.deepEqual(found.map((x) => x.kind), ["memory", "prompt"]); // built-in skills cannot be overwritten
-// the reviewer reads whole skills so it can update them, and a skill has one waiting version
+assert.deepEqual(found.map((x) => x.kind), ["memory", "memory", "prompt"]); // built-in skills cannot be overwritten
 assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
-assert.ok(reviewPrompt({ id: "c1", agent: { id: "daedalus", name: "d" }, events: [] } as never, "").includes("run the deploy script"));
-const skill = (text: string) => ({ id: text, kind: "skill" as const, why: "", chat: "c1", createdAt: 0, target: "deploy", text });
-assert.deepEqual(addPending(addPending(found, [skill("one")]), [skill("two"), skill("two")]).map((x) => x.text), [...found.map((x) => x.text), "two"]);
-writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: found }));
-assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {})).status, 400);
-assert.equal((await call(`/api/improve/${found[0].id}/accept`, "POST", {}, UI)).status, 200);
-assert.ok(readFileSync(join(DATA, "memory.md"), "utf8").includes("- Likes tabs"));
-const before = (await (await call("/api/settings")).json()).agents[0].systemPrompt;
-assert.equal((await call(`/api/improve/${found[1].id}/accept`, "POST", {}, UI)).status, 200);
+assert.ok(reviewPrompt({ id: "c1", agent: { id: "daedalus", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
+const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "daedalus");
+applySuggestions([...found, ...asked]);
+assert.equal(readFileSync(join(DATA, "memory.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
 assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, "Be brief.");
-assert.equal((await call(`/api/improve/${found[1].id}/undo`, "POST", {}, UI)).status, 200);
-assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, before);
-writeFileSync(join(DATA, "improve.json"), JSON.stringify({ pending: [{ ...found[1], before: "something older" }] }));
-assert.equal((await call(`/api/improve/${found[1].id}/accept`, "POST", {}, UI)).status, 400);
+assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
+assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
+applySuggestions([{ ...found[2], before: "something older" }]); // a prompt that changed meanwhile is skipped
+assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, "Be brief.");
 
 // deleting a connector drops its OAuth entry; the ones that stay keep theirs
 const conn = (cid: string) => ({ id: cid, name: cid, enabled: true, type: "http", url: "https://example.com/mcp" });

@@ -3,12 +3,11 @@ import { ConnectorsPage } from './pages/connectors';
 import { SkillsPage } from './pages/skills';
 import { AgentsPage } from './pages/agents';
 import { MemoryPage } from './pages/memory';
-import { ImprovePage } from './pages/improve';
 import { RoutinesPage } from './pages/routines';
 import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import {
-  chats, chatId, view, go, settings, engines, improve, modalOpen, drawer, settingsTab, tasks,
+  chats, chatId, view, go, settings, engines, modalOpen, drawer, settingsTab, tasks,
   init, openChat, newChat, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo,
 } from './state';
@@ -25,7 +24,7 @@ import { Snow } from './snow';
 
 // Screens, as a slim rail (a bottom bar on phones). A badge means something there is waiting for you or running.
 function Rail() {
-  const badge: Partial<Record<string, number>> = { tasks: tasks.value.filter((t) => t.lane === 'review').length, improve: improve.value.pending.length };
+  const badge: Partial<Record<string, number>> = { tasks: tasks.value.filter((t) => t.lane === 'review').length };
   const live = chats.value.some((c) => c.running);
   return (
     <nav class="rail" aria-label="Screens">
@@ -255,7 +254,6 @@ export function App() {
             : view.value === 'memory' ? <MemoryPage />
             : view.value === 'routines' ? <RoutinesPage />
             : view.value === 'tasks' ? <TasksPage />
-            : view.value === 'improve' ? <ImprovePage />
             : <ChatView />}
         </main>
       </div>

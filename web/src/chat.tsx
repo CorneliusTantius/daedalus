@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, improve, items, openChat, running, send, stop, tasks, type Item } from './state';
+import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, stop, tasks, type Item } from './state';
 import { md } from './md';
 import { splitChoices } from './choices';
 import { drawDiagrams } from './diagrams';
@@ -55,17 +55,15 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
 function Launch() {
   const busy = chats.value.filter((c) => c.running).length;
   const review = tasks.value.filter((t) => t.lane === 'review').length;
-  const ideas = improve.value.pending.length;
   const recent = chats.value.filter((c) => c.id !== chatId.value && c.title).slice(0, 4);
   return (
     <div class="launch">
       <div class="mark" aria-hidden="true"><Icon n="logo" /></div>
       <h2>What are we building?</h2>
       <p class="hint">{chatMeta.value.agent?.name ?? 'Daedalus'} is ready.</p>
-      {(busy > 0 || review > 0 || ideas > 0) && <div class="tiles">
+      {(busy > 0 || review > 0) && <div class="tiles">
         {busy > 0 && <div class="tile live"><b>{busy}</b><span>running now</span></div>}
         {review > 0 && <button class="tile" type="button" onClick={() => go('tasks')}><b>{review}</b><span>in review</span></button>}
-        {ideas > 0 && <button class="tile" type="button" onClick={() => go('improve')}><b>{ideas}</b><span>{ideas === 1 ? 'suggestion' : 'suggestions'}</span></button>}
       </div>}
       {recent.length > 0 && <ul class="recent" aria-label="Recent chats">
         {recent.map((c) => <li><button type="button" onClick={() => openChat(c.id)}>

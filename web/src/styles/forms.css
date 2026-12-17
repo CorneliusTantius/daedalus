@@ -1,4 +1,4 @@
-/* Form screens: Agents, Connectors, Skills, Routines (list + editor), Memory, Improve and the Settings dialog.
+/* Form screens: Agents, Connectors, Skills, Routines (list + editor), Memory and the Settings dialog.
    Controls are scoped to dialog and .page so the Tasks card dialog gets them too. Tokens and shared parts live in base.css. */
 
 .page{flex:1;min-height:0;display:flex;flex-direction:column}
