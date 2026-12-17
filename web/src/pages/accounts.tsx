@@ -130,7 +130,8 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
   const run = async (f: () => Promise<unknown>) => { try { await f(); } catch (x) { toastError(x); } };
   const users = settings.value.agents.filter((a) => a.model.startsWith(p.id + ':'));
   const how = [account && 'an account', keyInfo && 'an API key', p.hasCatalog && 'a key per provider'].filter(Boolean).join(' or ');
-  const status = p.hasKey ? 'Using API key' : p.subKeys ? `${p.subKeys} provider key${p.subKeys > 1 ? 's' : ''}` : signedIn ? 'Signed in' : 'Not set up';
+  const eps = p.endpoints?.length ?? 0;
+  const status = p.hasKey ? 'Using API key' : eps ? `${eps} endpoint${eps > 1 ? 's' : ''}` : p.subKeys ? `${p.subKeys} provider key${p.subKeys > 1 ? 's' : ''}` : signedIn ? 'Signed in' : 'Not set up';
   return (
     <div class="pane">
       <div class="phead">

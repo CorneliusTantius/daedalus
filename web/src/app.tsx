@@ -116,7 +116,7 @@ function Sidebar() {
             <section aria-label={g.name}>
               <div class="ghead">
                 <button class="gtoggle" type="button" aria-expanded={open} onClick={() => flip(g.key)}>
-                  <Icon n="chevron" /><span class="gname">{g.name}</span><span class="count">{g.list.length}</span>
+                  <Icon n="chevron" /><span class="gname">{g.name}</span>
                 </button>
                 {g.id && <button class="ico" type="button" aria-label={`New chat with ${g.name}`} title={`New chat with ${g.name}`}
                   onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(g.id); } }}><Icon n="plus" /></button>}
