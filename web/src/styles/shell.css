@@ -72,8 +72,8 @@ kbd{padding:0 .35rem;border:1px solid var(--line2);border-radius:5px;font:500 .6
 .copy:hover{color:var(--acc)}
 @media(hover:none){.copy{opacity:1}}
 .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
-.choices .btn{height:auto;min-height:var(--ctl);white-space:normal;text-align:left}
-.choices .btn:hover:not(:disabled){border-color:var(--fg2)}
+.choices .btn{border-color:transparent;height:auto;min-height:var(--ctl);white-space:normal;text-align:left}
+.choices .btn:hover:not(:disabled){background:var(--surface3)}
 .lognote{align-self:center;font:500 .68rem var(--mono);color:var(--mute)}
 .callout{padding:.65rem .9rem;border:1px solid color-mix(in srgb,var(--err) 45%,transparent);border-left-width:2px;border-radius:var(--r);background:color-mix(in srgb,var(--err) 7%,transparent);color:var(--err);overflow-wrap:anywhere;font-size:.88rem}
 .tools{margin-top:-.5rem;font:400 .8rem var(--sans);color:var(--mute)}
