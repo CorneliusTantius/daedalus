@@ -89,6 +89,8 @@ summary::-webkit-details-marker{display:none}
 .tools[open]>summary .icon:first-child{transform:rotate(90deg)}
 .tools>summary .cmd{margin-left:.35rem;opacity:.6}
 .tools[open]>summary .cmd{display:none}
+.step{margin:.3rem 0 0 .6rem;padding-left:.75rem;border-left:1px solid var(--line2);color:var(--fg2);font:400 .82rem/1.55 var(--sans)}
+.step>:first-child{margin-top:0}.step>:last-child{margin-bottom:0}
 .tool{margin:.3rem 0 0 .6rem;padding-left:.75rem;border-left:1px solid var(--line2)}
 .tool>summary{display:flex;align-items:center;gap:.6rem;min-width:0;padding:.25rem .55rem;border-radius:var(--r)}
 .tool>summary:hover{background:var(--surface2);color:var(--fg)}

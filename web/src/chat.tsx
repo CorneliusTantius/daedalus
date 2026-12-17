@@ -130,8 +130,16 @@ function Log() {
   const stick = useRef(true);
   const [away, setAway] = useState(false); // scrolled up: offer the way back
   const list = items.value;
-  // consecutive tool calls collapse into one group
-  const groups = list.reduce<(Item | Item[])[]>((a, i) => { const l = a[a.length - 1]; if (i.kind !== 'tool') a.push(i); else if (Array.isArray(l)) l.push(i); else a.push([i]); return a; }, []);
+  // Per reply: everything up to its last tool call (the agent's running commentary and the calls) folds into one collapsible; the text after it is the answer.
+  const groups: (Item | Item[])[] = [];
+  for (let from = 0; from < list.length;) {
+    let to = list.findIndex((i, k) => k > from && i.kind === 'user'); if (to < 0) to = list.length;
+    const seg = list.slice(from, to), last = seg.findLastIndex((i) => i.kind === 'tool');
+    const fold = seg.slice(0, last + 1);
+    if (last >= 0) groups.push(fold.filter((i) => i.kind === 'tool' || i.kind === 'bot'));
+    groups.push(...fold.filter((i) => i.kind !== 'tool' && i.kind !== 'bot'), ...seg.slice(last + 1));
+    from = to;
+  }
   const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
   useLayoutEffect(follow, [list, chatId.value]);
   const lastUser = list.findLastIndex((i) => i.kind === 'user');
@@ -150,8 +158,9 @@ function Log() {
           }
           return (
             <details class="tools">
-              <summary><Icon n="chevron" /><Icon n="terminal" />{g.length} tool {g.length === 1 ? 'call' : 'calls'}<span class="cmd">{g[g.length - 1].text.replace(/^[^:]*: /, '').split('\n')[0]}</span></summary>
+              <summary><Icon n="chevron" /><Icon n="terminal" />{g.filter((i) => i.kind === 'tool').length} tool {g.filter((i) => i.kind === 'tool').length === 1 ? 'call' : 'calls'}<span class="cmd">{g.findLast((i) => i.kind === 'tool')!.text.replace(/^[^:]*: /, '').split('\n')[0]}</span></summary>
               {g.map((i) => {
+                if (i.kind === 'bot') return <div class="step md" dangerouslySetInnerHTML={{ __html: md(i.text) }} />;
                 const k = i.text.indexOf(': '), name = k < 0 ? i.text : i.text.slice(0, k), cmd = k < 0 ? '' : i.text.slice(k + 2);
                 return (
                   <details class="tool">
