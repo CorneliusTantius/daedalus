@@ -34,12 +34,15 @@ const fake: Engine = {
   async *run({ prompt, signal, systemPrompt }) {
     if (prompt === "id?") { yield { type: "text", text: systemPrompt ?? "" }; return; }
     if (prompt.startsWith("remember?")) { yield { type: "session", id: "s1" }; yield { type: "text", text: prompt }; return; }
+    if (prompt.startsWith("flaky") && !flaked++) { yield { type: "error", message: "529 overloaded" }; return; }
+    if (prompt.startsWith("busy")) { for (let i = 0; i < 100; i++) yield { type: "tool", name: "bash", detail: "x" }; return; }
     if (prompt.startsWith("boom")) { yield { type: "error", message: "sign-in expired" }; return; }
     yield { type: "text", text: "hi " + prompt };
     if (prompt.startsWith("slow")) await new Promise<void>((r) => signal.addEventListener("abort", () => r()));
     yield { type: "text", text: "end" };
   },
 };
+let flaked = 0;
 setEngineResolver(() => fake); // chats now come from the default agent, so the stub answers for any provider id
 
 const srv = createServer(handler).listen(0, "127.0.0.1");
@@ -50,6 +53,17 @@ const call = (path: string, method = "GET", body?: unknown, h = H) =>
   fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
 const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c = await (await call(`/api/chats/${id}`)).json(); if (!c.running) return c; await new Promise((r) => setTimeout(r, 20)); } throw new Error("still running"); };
 
+
+// a transient error before anything happened is retried; a run of 100 tool calls is paused with a way to go on
+{
+  const { id: f } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+  await call(`/api/chats/${f}/messages`, "POST", { prompt: "flaky" });
+  const r = await waitIdle(f);
+  assert.ok(r.events.some((e: { text?: string }) => e.text === "hi flaky") && !r.events.some((e: { type: string }) => e.type === "error"));
+  await call(`/api/chats/${f}/messages`, "POST", { prompt: "busy" });
+  const b = await waitIdle(f);
+  assert.ok(b.events.some((e: { text?: string }) => e.text?.includes("Paused after 100")));
+}
 
 // a fresh install has no data folder yet: adding a card must create it
 rmSync(DATA, { recursive: true, force: true });

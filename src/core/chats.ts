@@ -110,6 +110,11 @@ const chatRef = (id: string) => `This chat's id is ${id}; use it wherever $DAEDA
 // A run that makes this many tool calls is paused and handed back to the user, who can send it on again.
 const TOOL_BUDGET = 100;
 
+// no event for this long = stuck (a long shell command can be silent for a while)
+const IDLE_MS = 20 * 60_000;
+// errors worth one more try when they come before the run did anything
+const TRANSIENT = /overloaded|rate.?limit|429|50[234]|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|fetch failed/i;
+
 // Set by the server: runs after a chat finishes on its own (not stopped by the user).
 let afterRun: (id: string) => void = () => {};
 export const onRunDone = (f: typeof afterRun) => { afterRun = f; };
@@ -131,27 +136,38 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
     .catch((e) => console.error("naming the chat failed:", e));
   const memory = memoryUpdate(ws, c.seen, !!c.session);
-  let calls = 0, paused = false;
+  let calls = 0, paused = false, stalled = false;
+  const idle = setTimeout(() => { stalled = true; ac.abort(); }, IDLE_MS); // an engine that goes quiet must not hold the chat forever
   void (async () => {
     try {
-      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
-        if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
-        else push(c, ev);
-        if (ev.type === "tool" && ++calls >= TOOL_BUDGET && !paused) {
-          paused = true;
-          push(c, { type: "text", text: `\n\nPaused after ${calls} tool calls. Say if I should keep going.\n\n\`\`\`choices\nKeep going\nStop here\n\`\`\`` });
-          ac.abort();
+      for (let attempt = 0; ; attempt++) {
+        let got = false, retry = false;
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+          idle.refresh();
+          if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
+          if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again
+          got = true;
+          push(c, ev);
+          if (ev.type === "tool" && ++calls >= TOOL_BUDGET && !paused) {
+            paused = true;
+            push(c, { type: "text", text: `\n\nPaused after ${calls} tool calls. Say if I should keep going.\n\n\`\`\`choices\nKeep going\nStop here\n\`\`\`` });
+            ac.abort();
+          }
         }
+        if (!retry || ac.signal.aborted) break;
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
       }
     } catch (e) {
       if (!ac.signal.aborted) push(c, { type: "error", message: String(e) });
     }
+    clearTimeout(idle);
+    if (stalled) push(c, { type: "error", message: `No activity for ${IDLE_MS / 60000} minutes, stopped. Send a message to go on.` });
     const last = c.events.at(-1);
     if (last?.type !== "done" && last?.type !== "error") push(c, { type: "done" });
     // only a run that did not fail counts as having seen it
     if (c.events.at(-1)?.type !== "error" && c.seen !== memory.tag) { c.seen = memory.tag; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", memory: memory.tag }) + "\n"); }
     c.run = undefined;
-    if (!ac.signal.aborted || paused) afterRun(id);
+    if (!ac.signal.aborted || paused || stalled) afterRun(id);
   })();
   return;
 };
