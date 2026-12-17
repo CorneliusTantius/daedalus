@@ -110,12 +110,16 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
     const pending: unknown[] = [];
     opts.signal.addEventListener("abort", () => void c.session.abort({ path: { id }, query }).catch(() => {}), { once: true });
 
+    const windows = new Map<string, number>(); // "provider/model" -> context size, for the meter
+    for (const pr of (await c.config.providers()).data?.providers ?? []) for (const m of Object.values(pr.models)) windows.set(`${pr.id}/${m.id}`, m.limit.context);
+    let used = 0;
     const assistant = new Set<string>(); // only assistant messages; user prompt parts are echoed too
     const seenTools = new Set<string>();
     for await (const ev of sse.stream) {
       if (pending.length) throw pending[0];
       if (ev.type === "message.updated") {
-        if (ev.properties.info.sessionID === id && ev.properties.info.role === "assistant") assistant.add(ev.properties.info.id);
+        const i = ev.properties.info;
+        if (i.sessionID === id && i.role === "assistant") { assistant.add(i.id); used = i.tokens.input + i.tokens.cache.read + i.tokens.output; }
       } else if (ev.type === "message.part.updated") {
         const { part, delta } = ev.properties;
         if (part.sessionID !== id) continue;
@@ -130,7 +134,11 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         const e = ev.properties.error as { name?: string; data?: { message?: string } } | undefined;
         yield { type: "error", message: e?.data?.message ?? e?.name ?? "opencode session error" };
         return;
+      } else if (ev.type === "session.compacted" && ev.properties.sessionID === id) {
+        yield { type: "compacted" }; // opencode compacts by itself as the window fills
       } else if (ev.type === "session.idle" && ev.properties.sessionID === id) {
+        const w = opts.model ? windows.get(opts.model) : undefined;
+        if (used && w) yield { type: "context", used, window: w };
         yield { type: "done" };
         return;
       }

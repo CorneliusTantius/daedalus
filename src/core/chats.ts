@@ -107,6 +107,9 @@ const CHAT_UI = "The chat draws ```mermaid blocks as diagrams. When you ask the 
 // not every engine can put $DAEDALUS_CHAT in the agent's shell, so the prompt says it too
 const chatRef = (id: string) => `This chat's id is ${id}; use it wherever $DAEDALUS_CHAT is asked for.`;
 
+// A run that makes this many tool calls is paused and handed back to the user, who can send it on again.
+const TOOL_BUDGET = 100;
+
 // Set by the server: runs after a chat finishes on its own (not stopped by the user).
 let afterRun: (id: string) => void = () => {};
 export const onRunDone = (f: typeof afterRun) => { afterRun = f; };
@@ -128,11 +131,17 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
     .catch((e) => console.error("naming the chat failed:", e));
   const memory = memoryUpdate(ws, c.seen, !!c.session);
+  let calls = 0, paused = false;
   void (async () => {
     try {
       for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
         if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
         else push(c, ev);
+        if (ev.type === "tool" && ++calls >= TOOL_BUDGET && !paused) {
+          paused = true;
+          push(c, { type: "text", text: `\n\nPaused after ${calls} tool calls. Say if I should keep going.\n\n\`\`\`choices\nKeep going\nStop here\n\`\`\`` });
+          ac.abort();
+        }
       }
     } catch (e) {
       if (!ac.signal.aborted) push(c, { type: "error", message: String(e) });
@@ -142,7 +151,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     // only a run that did not fail counts as having seen it
     if (c.events.at(-1)?.type !== "error" && c.seen !== memory.tag) { c.seen = memory.tag; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", memory: memory.tag }) + "\n"); }
     c.run = undefined;
-    if (!ac.signal.aborted) afterRun(id);
+    if (!ac.signal.aborted || paused) afterRun(id);
   })();
   return;
 };
@@ -173,4 +182,13 @@ export const deleteChat = (id: string): "notfound" | "busy" | undefined => {
   rmSync(fileOf(id), { force: true });
   cache.delete(id);
   return;
+};
+
+/** After a restart: a chat whose run was cut off (no done or error at its end) is picked up again. */
+export const resumeInterrupted = () => {
+  const day = Date.now() - 24 * 3600_000;
+  for (const f of readdirSync(dir())) {
+    const id = f.slice(0, -6), c = f.endsWith(".jsonl") && validId(id) ? load(id) : undefined, last = c?.events.at(-1);
+    if (c && !c.run && last && last.type !== "done" && last.type !== "error" && c.updatedAt > day) sendMessage(id, "The server restarted mid-run, continue where you left off.");
+  }
 };

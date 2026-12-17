@@ -13,7 +13,7 @@ import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
 import { detectImport, runImport } from "./engines/importer.js";
 import { engines as registry } from "./engines/registry.js";
-import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, onRunDone, engineFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, engineFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -311,6 +311,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();
   createServer(handler).listen(port, host, () => {
     startScheduler();
+    resumeInterrupted();
     console.log(`daedalus on http://${host}:${port}`);
   });
 }

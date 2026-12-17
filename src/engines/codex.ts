@@ -45,6 +45,9 @@ const mcpServers = (opts: RunOptions) => Object.fromEntries((opts.connectors ?? 
   default_tools_approval_mode: "approve",
 }]));
 
+// shortcut: one window for every Codex model (the SDK does not report it); Codex compacts by itself as it fills.
+const CONTEXT_WINDOW = 272000;
+
 async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   const key = getApiKey("codex");
   // CODEX_HOME keeps state out of ~/.codex; with no key, auth.json under it (from `CODEX_HOME=<dir> codex login`) is used.
@@ -67,7 +70,10 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
       else if (ev.type === "item.completed" && ev.item.type === "agent_message") yield { type: "text", text: ev.item.text };
       else if (ev.type === "item.started") { const t = tool(ev.item); if (t) yield t; }
       else if (ev.type === "item.completed" && ev.item.type === "error") yield { type: "error", message: ev.item.message };
-      else if (ev.type === "turn.completed") yield { type: "done" };
+      else if (ev.type === "turn.completed") {
+        if (ev.usage?.input_tokens) yield { type: "context", used: ev.usage.input_tokens, window: CONTEXT_WINDOW };
+        yield { type: "done" };
+      }
       else if (ev.type === "turn.failed") yield { type: "error", message: ev.error.message };
       else if (ev.type === "error") yield { type: "error", message: ev.message };
     }

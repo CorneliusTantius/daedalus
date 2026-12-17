@@ -31,7 +31,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
        mcpServers: Object.fromEntries(connectors.map((c) => [c.id, c.type === "http"
          ? { type: "http" as const, url: c.url, headers: c.headers, tools: ["*"] }
          : { type: "stdio" as const, command: c.command, args: c.args, env: c.env, tools: ["*"] }])),
-       model: opts.model, ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, onPermissionRequest: opts.noTools ? async () => ({ kind: "reject" as const }) : approveAll };
+       model: opts.model, ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, infiniteSessions: { enabled: true }, onPermissionRequest: opts.noTools ? async () => ({ kind: "reject" as const }) : approveAll };
     session = opts.session ? await client.resumeSession(opts.session, cfg) : await client.createSession(cfg);
     yield { type: "session", id: session.sessionId };
     const streamed = new Set<string>(); // messageIds already emitted via deltas
@@ -45,7 +45,9 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         const a = (ev.data.arguments ?? {}) as Record<string, unknown>;
         const d = a.command ?? a.path ?? a.file_path ?? a.pattern ?? a.url ?? a.description ?? a.intent;
         push({ type: "tool", name: ev.data.toolName, detail: typeof d === "string" ? d : undefined });
-      } else if (ev.type === "session.error") push({ type: "error", message: ev.data.message });
+      } else if (ev.type === "session.usage_info") push({ type: "context", used: ev.data.currentTokens, window: ev.data.tokenLimit });
+      else if (ev.type === "session.compaction_complete" && !ev.data.error) push({ type: "compacted" });
+      else if (ev.type === "session.error") push({ type: "error", message: ev.data.message });
       else if (ev.type === "session.idle") push({ type: "done" });
     });
     opts.signal.addEventListener("abort", abort, { once: true });
