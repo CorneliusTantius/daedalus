@@ -102,8 +102,7 @@ export const pi: Account = {
   connectors: true,
   noTools: true,
   thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"], // pi clamps per model
-  auth: { account: "pi CLI login" }, // keys are per provider: see catalog()
-  importSources: [{ label: "pi CLI login", from: ".pi/agent/auth.json", to: "auth.json" }],
+  auth: {}, // keys are per provider (see catalog()) or per custom endpoint
   async catalog(): Promise<CatalogEntry[]> {
     const { modelRuntime } = await setup();
     const custom = new Set((getAccountConfig(ID).endpoints ?? []).map((e) => e.name)), keys = getAccountConfig(ID).keys ?? {};
