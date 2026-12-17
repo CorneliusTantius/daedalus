@@ -31,3 +31,11 @@ button.home-stat{cursor:pointer}
 .home-sub.err{color:var(--err)}
 
 .home-keys{margin:0;text-align:center}
+
+.deck-card{display:flex;flex-direction:column;gap:.6rem;padding:.9rem 1rem;background:var(--surface);border:1px solid var(--line);box-shadow:0 -4px 0 -2px var(--line),0 -8px 0 -4px var(--line)}
+.deck-body{margin:0;max-height:9rem;overflow:auto;white-space:pre-wrap;color:var(--fg2);font-size:.88rem}
+.deck-body.err{color:var(--err)}
+.deck-reply{display:flex;gap:.5rem}
+.deck-reply input{flex:1;min-width:0}
+.deck-acts{display:flex;align-items:center;gap:.5rem}
+.deck-pager{margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font:500 .72rem var(--mono);color:var(--mute)}
