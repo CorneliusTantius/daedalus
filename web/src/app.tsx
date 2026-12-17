@@ -8,7 +8,7 @@ import { TasksPage } from './pages/tasks';
 import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
 import {
   chats, chatId, view, go, settings, engines, modalOpen, drawer, settingsTab, tasks,
-  init, openChat, newChat, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
+  booted, init, openChat, newChat, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
   type ChatInfo,
 } from './state';
 import { toast, toastError } from './toast';
@@ -212,6 +212,7 @@ function ConfirmDialog({ ask }: { ask: Ask }) {
 
 export function App() {
   useEffect(() => { init(); }, []);
+  if (!booted.value) return <Snow />;
   const chat = view.value === 'chat';
   return (
     <>

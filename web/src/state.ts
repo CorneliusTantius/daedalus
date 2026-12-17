@@ -140,6 +140,9 @@ export async function newChat(agent?: string) {
   await openChat(id);
 }
 
+// false until the first load has settled: drawing earlier shows chats before the workspaces that group them
+export const booted = signal(false);
+
 export async function init() {
   try {
     const [, s, p, c, k, mem, rt, oa, tk] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks')]);
@@ -150,6 +153,8 @@ export async function init() {
     if (!boardPoll) boardPoll = setInterval(() => { if (!document.hidden && view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
   } catch (e) {
     toastError(e);
+  } finally {
+    booted.value = true;
   }
 }
 
