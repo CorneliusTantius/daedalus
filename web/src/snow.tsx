@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 
-// The December surprise, off until asked for. A cosmetic choice, so it stays in this browser.
+// The December surprise, on by default, the palette toggles it. A cosmetic choice, so it stays in this browser.
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const saved = localStorage.getItem('snow');
-export const snow = signal(!still && saved === '1');
+export const snow = signal(!still && saved !== '0');
 export const toggleSnow = () => { snow.value = !snow.value; localStorage.setItem('snow', snow.value ? '1' : '0'); };
 
 export function Snow() {
