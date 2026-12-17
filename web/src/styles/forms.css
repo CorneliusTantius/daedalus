@@ -95,7 +95,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
 
   .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.9rem}
   .cols>div{display:flex;flex-direction:column;gap:.45rem;min-width:0}
-  @media (min-width:761px){.cols.run{grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr)}}
+  @media (min-width:761px){.cols.run{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)}}
   /* segmented control: one pill with a hairline; the chosen segment is soft lime */
   .seg{display:inline-flex;flex-wrap:wrap;align-self:flex-start;gap:2px;padding:3px;background:var(--bg);border:1px solid var(--line2);border-radius:var(--pill)}
   .seg .btn{height:1.7rem;min-width:2.5rem;padding:0 .75rem;font-size:.78rem;background:none;border-color:transparent}
