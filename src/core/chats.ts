@@ -6,6 +6,7 @@ import { defaultAgent, enabledConnectors, expandPath, loadConfig } from "./confi
 import { withSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
 import { nameChat } from "../features/title.js";
+import { noteSkillUse } from "../features/skills.js";
 import { withOAuth } from "../features/oauth.js";
 import { dataDir } from "./paths.js";
 import { getEngine } from "../engines/registry.js";
@@ -148,6 +149,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again
           got = true;
           push(c, ev);
+          if (ev.type === "tool") noteSkillUse(ev.detail);
           if (ev.type === "tool" && ++calls >= TOOL_BUDGET && !paused) {
             paused = true;
             push(c, { type: "text", text: `\n\nPaused after ${calls} tool calls. Say if I should keep going.\n\n\`\`\`choices\nKeep going\nStop here\n\`\`\`` });

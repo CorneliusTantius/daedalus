@@ -7,7 +7,7 @@ import { getChat, noteLearned } from "../core/chats.js";
 import { DATA, dataDir } from "../core/paths.js";
 import type { Engine } from "../engines/types.js";
 import { loadMemory, saveMemory } from "./memory.js";
-import { builtinSkillIds, loadSkills, saveSkills } from "./skills.js";
+import { builtinSkillIds, loadSkills, markMade, saveSkills } from "./skills.js";
 
 // Auto-improve: after a chat has made enough tool calls, the same engine and model reads it back with NO tools and proposes memory lines,
 // skills or agent-prompt edits, which are applied straight away. `applied` keeps the last 50 with what they replaced.
@@ -36,7 +36,7 @@ Worth keeping, best first: every time the user corrected, stopped or questioned 
 Not worth keeping: instructions that came with the task itself (whoever gets that task gets them again) unless the user says they always apply; anything already in memory, a skill or the prompt; anything plain from reading the project; a summary of what was done. Never include secrets.
 Put each lesson in one place only:
 - "memory": pasted into every agent's prompt for every task, so a short fact that holds whatever the task is: who the user is, how they like to work and be talked to, their machines, names and tools, a standing correction. Save these readily, even small ones. One short line each. When an old line is outdated or says the same thing, give "replace": that old line's text, and "text": the corrected line, instead of adding. Anything about one project or one kind of task is a skill, not memory.
-- "skill": how to do one kind of task or work on one project. "id" (lowercase, digits, dashes), one-line "description", "body" (short instructions). Update before you add: if an existing or waiting skill covers the same project or kind of work, even loosely, return ITS id with its whole new body, keeping what is still true, fixing what is wrong and adding the lesson, and widen its description if needed. A new id only when no skill is close. Never a skill for a single incident. Keep a skill under 6000 characters: when you update a long one, merge and shorten it instead of adding.
+- "skill": how to do one kind of task or work on one project. "id" (lowercase, digits, dashes), one-line "description", "body" (short instructions). Update before you add: if an existing or waiting skill covers the same project or kind of work, even loosely, return ITS id and a \"patch\": [{\"old\":\"text exactly as it is in the skill, once\",\"new\":\"its replacement\"}] that changes only what is wrong or adds the lesson (to add, give a line that is there as old and repeat it with the new text after it). Send a whole \"body\" only when most of the skill is wrong. Widen its description if needed. A new id only when no skill is close. Never a skill for a single incident. Keep a skill under 6000 characters: when you update a long one, merge and shorten it instead of adding.
 - "prompt": how this role (the agent you read) should behave, in every workspace. "text" is its whole new system prompt: keep everything still valid, change as little as possible.
 Everything you return is applied at once, so be sure. Reply with JSON only, at most 5 items: {"suggestions":[{"kind":"memory","text":"...","replace":"(optional old line)","why":"..."}]}. Nothing to add: {"suggestions":[]}`;
 
@@ -47,7 +47,7 @@ export const parseSuggestions = (reply: string, chat: string, agentId: string): 
   const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === agentId), role = cfg.roles.find((r) => r.id === agent?.role), skills = loadSkills(), builtin = builtinSkillIds(), workspace = agent?.workspace ?? cfg.defaultWorkspace, memory = loadMemory(workspace);
   return raw.slice(0, 5).flatMap((x: any): Suggestion[] => {
     const base = { id: randomUUID(), why: String(x?.why ?? "").slice(0, 300), chat, createdAt: Date.now(), target: "" };
-    const text = String(x?.kind === "skill" ? x?.body ?? "" : x?.text ?? "").trim();
+    const text = String(x?.kind === "skill" ? skillText(x, skills) : x?.text ?? "").trim();
     if (!text || text.length > 20_000) return [];
     if (x.kind === "memory") {
       const old = String(x.replace ?? "").trim().replace(/^- /, ""), has = !!old && memoryLines(memory).includes(old);
@@ -60,6 +60,18 @@ export const parseSuggestions = (reply: string, chat: string, agentId: string): 
     if (x.kind !== "skill" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(id) || builtin.includes(id) || !description || /[\r\n]/.test(description) || description.length > 300 || old?.body === text || (text.length > 6000 && text.length >= (old?.body.length ?? 0))) return [];
     return [{ ...base, kind: "skill", target: id, text, description, before: old?.body, workspace }];
   });
+};
+// a skill edit is a small patch of the skill as it is now, or a whole new body; a patch that does not match exactly once is dropped
+const skillText = (x: any, skills: ReturnType<typeof loadSkills>) => {
+  if (!Array.isArray(x.patch)) return x.body ?? "";
+  let b = skills.find((k) => k.id === String(x.id))?.body;
+  if (b === undefined) return "";
+  for (const p of x.patch.slice(0, 10)) {
+    const o = String(p?.old ?? "");
+    if (!o || b.split(o).length !== 2) return "";
+    b = b.replace(o, () => String(p?.new ?? ""));
+  }
+  return b;
 };
 const memoryLines = (m: string) => m.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
 
@@ -117,6 +129,7 @@ const apply = (x: Suggestion) => {
     saveSkills([...all.filter((k) => k.id !== x.target), { id: x.target, description: x.description!, body: x.text, enabled: old?.enabled ?? true }]);
     // a new skill joins its workspace's list, or that workspace would never see it
     const ws = loadConfig().workspaces;
+    if (!old) markMade(x.target);
     if (!old) saveSettings({ workspaces: ws.map((w) => (w.id === x.workspace && w.skills ? { ...w, skills: [...w.skills, x.target] } : w)) });
   }
 };

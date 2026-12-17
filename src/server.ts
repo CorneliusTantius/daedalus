@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./core/config.js";
-import { loadSkills, saveSkills } from "./features/skills.js";
+import { curateSkills, loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
 import { loadTasks, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
@@ -318,6 +318,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   createServer(handler).listen(port, host, () => {
     startScheduler();
     resumeInterrupted();
+    curateSkills(); setInterval(curateSkills, 864e5).unref();
     console.log(`daedalus on http://${host}:${port}`);
   });
 }

@@ -15,6 +15,7 @@ import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./engines/claude-login.js";
 import { applySuggestions, parseSuggestions, reviewPrompt } from "./features/improve.js";
+import { curateSkills, markMade, noteSkillUse } from "./features/skills.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
@@ -331,6 +332,14 @@ assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n-
 assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
+// a patch edits only what it names and is dropped unless its text is there exactly once; a skill nobody reads for a month is archived, not deleted
+const pk = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", patch: [{ old: "run deploy", new: "run deploy twice" }] }, { kind: "skill", id: "deploy", description: "d", patch: [{ old: "nope", new: "x" }] }] }), "c1", "home-lead");
+assert.deepEqual(pk.map((x) => x.text), ["run deploy twice, then check"]);
+markMade("deploy");
+assert.deepEqual(curateSkills(Date.now() + 5 * 864e5), []);
+noteSkillUse("cat /x/skills/deploy/SKILL.md");
+assert.deepEqual(curateSkills(Date.now() + 40 * 864e5), ["deploy"]);
+assert.ok(!(await (await call("/api/skills")).json()).some((k: { id: string }) => k.id === "deploy"));
 // undo: the memory line comes back as it was, and a skill that changed since is left alone
 const learned = await (await call("/api/learned")).json();
 const replaced = learned.find((l: { text: string }) => l.text === "Likes tabs");
