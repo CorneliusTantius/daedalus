@@ -11,13 +11,10 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .livecount{display:inline-flex;align-items:center;gap:.4rem;font:500 .64rem var(--mono);color:var(--hot)}
 
 /* new chat and search: the two things you start from */
-.snew,.ssearch,.nitem{display:flex;align-items:center;gap:.65rem;width:100%;min-height:2.15rem;padding:0 .65rem;background:none;border:1px solid transparent;border-radius:var(--r);color:var(--fg2);font-size:.85rem;text-align:left;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
-.snew .icon,.ssearch .icon,.nitem .icon{width:1rem;height:1rem;color:var(--mute);transition:color .15s}
-.snew{margin-bottom:.15rem;border-color:var(--line2);color:var(--fg)}
-.snew .icon{color:var(--acc)}
-.snew:hover{border-color:var(--acc-line);background:var(--acc-soft)}
+.ssearch,.nitem{display:flex;align-items:center;gap:.65rem;width:100%;min-height:2.15rem;padding:0 .65rem;background:none;border:1px solid transparent;border-radius:var(--r);color:var(--fg2);font-size:.85rem;text-align:left;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.ssearch .icon,.nitem .icon{width:1rem;height:1rem;color:var(--mute);transition:color .15s}
 .ssearch kbd{margin-left:auto}
-.snew:hover,.ssearch:hover,.nitem:hover{color:var(--fg);background:var(--surface2)}
+.ssearch:hover,.nitem:hover{color:var(--fg);background:var(--surface2)}
 .ssearch:hover .icon,.nitem:hover .icon{color:var(--fg)}
 .nitem>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nitem.on{color:var(--fg);background:var(--surface2)}

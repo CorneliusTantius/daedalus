@@ -12,10 +12,6 @@ main.chat{position:relative}
 .csub b{font-weight:500;color:var(--fg2)}
 .status{font:500 .6rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--warn)}
 .status.disconnected{color:var(--err)}
-.jump{display:flex;align-items:center;gap:.5rem;height:var(--ctl);padding:0 .4rem 0 .85rem;background:transparent;border:1px solid var(--line2);border-radius:var(--pill);color:var(--mute);font-size:.8rem;cursor:pointer;transition:color .15s,border-color .18s,background .18s,transform .12s var(--ease)}
-.jump .icon{width:.9rem;height:.9rem}
-.jump:hover{color:var(--fg);border-color:var(--line3);background:var(--surface2)}
-.jump:active{transform:scale(.97)}
 
 /* transcript */
 .logwrap{position:relative;flex:1;min-height:0;display:flex}
@@ -120,7 +116,7 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:760px){
   .chead,.log,.composer{--pad:.9rem}
   .chead{--pad:.75rem}
-  .jump span,.jump kbd{display:none}
+
   .log{padding-top:1.25rem}
   .user{max-width:90%}
   .composer{padding-bottom:.9rem}

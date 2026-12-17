@@ -99,7 +99,6 @@ function Sidebar() {
         <span class="grow" />
         {live > 0 && <span class="livecount" title={`${live} running`}><span class="dot" aria-hidden="true" />{live}</span>}
       </div>
-      <button class="snew" type="button" onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(); } }}><Icon n="plus" />New chat</button>
       <button class="ssearch" type="button" onClick={() => (paletteOpen.value = true)}><Icon n="search" />Search<kbd>{MOD} K</kbd></button>
       <nav class="snav" aria-label="Screens">
         {NAV.filter((n) => n.view !== 'chat').map((n) => (

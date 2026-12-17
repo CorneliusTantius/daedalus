@@ -8,7 +8,6 @@ import { splitBlocks, type Part } from './blocks';
 import { drawDiagrams, warmDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
-import { paletteOpen } from './commands';
 import { Deck } from './pages/tasks';
 
 function ChatHead() {
@@ -24,7 +23,6 @@ function ChatHead() {
         <div class="csub">{m.agent && <b>{m.agent.name}</b>}{chips.map((c) => <span>{c}</span>)}</div>
       </div>
       {st && <span class={'status ' + st} role="status">{st}</span>}
-      <button class="jump" type="button" aria-label="Search" onClick={() => (paletteOpen.value = true)}><Icon n="search" /><span>Search</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd></button>
     </header>
   );
 }
