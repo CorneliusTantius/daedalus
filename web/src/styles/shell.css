@@ -183,3 +183,4 @@ dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;borde
 .pager .ico{width:1.7rem;height:1.7rem}
 .pager .ico:first-child .icon{transform:rotate(-90deg)}
 .pager .ico:last-child .icon{transform:rotate(90deg)}
+.log>:first-child{margin-top:auto}.log>:last-child{margin-bottom:auto}
