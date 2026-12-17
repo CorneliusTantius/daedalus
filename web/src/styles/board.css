@@ -1,56 +1,27 @@
 /* Tasks page: kanban board and the card dialog. Shared tokens and parts live in base.css. */
 
-/* lane colour: the marker by the name, and the status dropdown in the card */
-.lane[data-lane=todo],.sel.istatus.todo{--lc:var(--mute)}
-.lane[data-lane=ready],.sel.istatus.ready{--lc:#6aa8ff}
-.lane[data-lane=progress],.sel.istatus.progress{--lc:var(--hot)}
-.lane[data-lane=review],.sel.istatus.review{--lc:var(--warn)}
-.lane[data-lane=done],.sel.istatus.done{--lc:var(--acc)}
-.lane[data-lane=concluded],.sel.istatus.concluded{--lc:var(--line2)}
+/* status colour in the card's status dropdown */
+.sel.istatus.working{--lc:var(--hot)}
+.sel.istatus.review{--lc:var(--warn)}
+.sel.istatus.done{--lc:var(--acc)}
 
-/* header: title left, settings right, wraps on phones */
 .board-page{flex-direction:column;min-width:0}
-.board-page>h2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 1.25rem;margin:0;padding:1rem 1.25rem;border-bottom:1px solid var(--line);font-size:1.15rem}
-.bset{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem}
-.board-page .maxrun{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.8rem;font-weight:400;color:var(--mute)}
-.board-page .maxrun input{width:4rem;height:2rem;padding:0 .4rem;text-align:center}
-.board-page .maxrun input[type=checkbox]{width:auto;height:auto;accent-color:var(--acc)}
-
-/* board: horizontal scroll, borderless lanes with a hairline top */
-.board{flex:1;min-height:0;display:flex;align-items:stretch;gap:.75rem;padding:1rem 1.25rem 1.25rem;overflow-x:auto;overflow-y:hidden}
-.lane{flex:1 0 15rem;min-width:15rem;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line2);transition:background .15s,border-color .15s}
-.lane.over{background:var(--surface);border-top-color:var(--acc)}
-.lane.closed{flex:0 0 15rem;align-self:flex-start}
-.lhead{display:flex;align-items:center;gap:.5rem;padding:.7rem .15rem .6rem}
-.lname{display:inline-flex;align-items:center;gap:.5rem;min-width:0;font:500 .68rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg2);white-space:nowrap}
-.lname::before{content:"";width:.5rem;height:.5rem;flex:none;border-radius:2px;background:var(--lc,var(--mute))}
-.ico.trig{opacity:.55}
-.ico.trig.on{opacity:1;color:var(--acc);background:var(--acc-soft)}
-.chev{display:inline-flex;transition:transform .15s}
-.chev.open{transform:rotate(90deg)}
-
-/* drop zone */
-.cards{flex:1;min-height:4rem;display:flex;flex-direction:column;gap:.5rem;padding:.25rem .25rem .75rem;overflow-y:auto}
-
-.addbox{width:100%;height:var(--ctl);margin:0;padding:0 .65rem;background:var(--surface);border:1px solid var(--acc);border-radius:var(--r);color:var(--fg);outline:none}
-
-/* cards */
-.card{position:relative;display:flex;flex-direction:column;gap:.45rem;padding:.7rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--fg);cursor:grab;transition:background .15s,border-color .15s}
-.card:hover,.card:focus-within{border-color:var(--line2);background:var(--surface2)}
-.card:active{cursor:grabbing}
-.card.busy{border-color:color-mix(in srgb,var(--hot) 35%,var(--line))}
-.card.busy::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
-.cmain{display:flex;flex-direction:column;gap:.25rem;align-items:stretch;min-width:0;padding:0;background:none;border:0;color:inherit;text-align:left;cursor:inherit}
-.ctitle{font-size:.9rem;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
-.cdesc{font-size:.78rem;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.board-page>h2{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:0;padding:1rem 1.25rem;border-bottom:1px solid var(--line);font-size:1.15rem}
+.tlist{flex:1;min-height:0;overflow-y:auto;padding:1rem 1.25rem 2rem;display:flex;flex-direction:column;gap:1.5rem;max-width:56rem;width:100%}
+.tgroup ul{list-style:none;margin:.4rem 0 0;padding:0}
+.trow{position:relative;display:flex;align-items:center;gap:.75rem;border-top:1px solid var(--line)}
+.trow.busy::before{content:"";position:absolute;left:-.6rem;top:.6rem;bottom:.6rem;width:2px;border-radius:2px;background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
+.cmain{flex:1;display:flex;flex-direction:column;gap:.2rem;align-items:stretch;min-width:0;padding:.7rem 0;background:none;border:0;color:inherit;text-align:left;cursor:pointer}
+.cmain .line{display:flex;gap:.75rem;align-items:baseline;min-width:0}
+.cmain .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
+.cmain .sub.err{color:var(--err)}
+.cmain .sub.warn{color:var(--warn)}
+.ctitle{font-size:.92rem;font-weight:500;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crepos{display:flex;flex-wrap:wrap;gap:.3rem}
 .crepos span{font:500 .66rem/1.5 var(--mono);padding:.05rem .45rem;border:1px solid var(--line2);border-radius:5px;color:var(--mute);white-space:nowrap}
-.cwarn{font-size:.72rem;color:var(--warn);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cfoot{display:flex;align-items:center;gap:.5rem;min-width:0;font:500 .66rem/1.5 var(--mono);color:var(--mute)}
-.cfoot .cagent{margin-left:auto;padding:.05rem .45rem;border:1px solid var(--line2);border-radius:5px;white-space:nowrap}
-.cerr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--err)}
 .clink{padding:0;background:none;border:0;color:var(--acc);font:inherit;cursor:pointer}
 .clink:hover{text-decoration:underline}
+.addbox{width:100%;height:var(--ctl);margin:0;padding:0 .65rem;background:var(--surface);border:1px solid var(--acc);border-radius:var(--r);color:var(--fg);outline:none}
 
 /* card dialog: title and body on the left, a 17rem side column on the right */
 dialog.taskdlg{width:min(76rem,96vw);max-width:96vw;height:min(52rem,92vh);max-height:92vh;padding:0;overflow:hidden;border-radius:var(--r2)}
@@ -97,8 +68,7 @@ dialog.taskdlg button:focus-visible{box-shadow:var(--glow)}
 
 @media(max-width:760px){
 .board-page>h2{padding:.75rem 1rem}
-.board{padding:.75rem 1rem 1rem;scroll-snap-type:x mandatory}
-.lane{flex:0 0 82vw;min-width:82vw;scroll-snap-align:start}
+.tlist{padding:.75rem 1rem 2rem}
 .ibody{grid-template-columns:minmax(0,1fr);gap:1.25rem;padding:.75rem 1rem 1rem}
 .ititle{font-size:1.3rem}
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LANES, addTask, boardSettings, chats, commentTask, getRepos, go, lanes, openChat, removeTask, runTaskNow, setBoardSettings, setLaneRun, settings, tasks, updateTask, type Lane, type Task } from '../state';
+import { LANES, addTask, chats, commentTask, getRepos, go, openChat, removeTask, runTaskNow, settings, tasks, updateTask, type Lane, type Task } from '../state';
 import { Icon } from '../icons';
 import { md } from '../md';
 import { toastError as fail } from '../toast';
@@ -7,54 +7,31 @@ import { askConfirm } from '../confirm';
 import { Select } from '../ui';
 import { agentLabel } from '../label';
 
-const CONCLUDE = 'Approve this card? Its worktrees are removed. Nothing is merged or pushed, and a branch that is not pushed is kept.';
-const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
+const APPROVE = 'Mark this done? Its worktrees are removed. Nothing is merged or pushed, and a branch that is not pushed is kept.';
 
-// Task board: drag a card to move it, click it to edit. Saves on every change.
-// A bolt on a lane means a card entering it starts an agent. Concluded is the approved lane: it stays collapsed until opened.
+// Tasks: a plain list. Needs you first, then Working, then Done. Click one to open it.
 export function TasksPage() {
-  const [adding, setAdding] = useState<Lane | ''>('');
-  const [over, setOver] = useState<Lane | ''>('');
-  const [open, setOpen] = useState(false); // Concluded lane expanded
+  const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState<Task | undefined>();
-  const move = async (t: Task, lane: Lane) => { if (lane === 'concluded' && !(await askConfirm(asking(t)))) return; updateTask(t.id, { lane }).catch(fail); };
-  const drop = (lane: Lane, e: DragEvent) => {
-    e.preventDefault(); setOver('');
-    const t = tasks.value.find((x) => x.id === e.dataTransfer?.getData('text/plain'));
-    if (t && t.lane !== lane) move(t, lane);
-  };
-  const { max, deleteChats } = boardSettings.value;
+  const [all, setAll] = useState(false); // Done list expanded
+  const approve = async (t: Task) => { if (await askConfirm(APPROVE)) updateTask(t.id, { lane: 'done' }).catch(fail); };
+  const groups: [Lane, string][] = [['review', 'Needs you'], ['working', 'Working'], ['done', 'Done']];
+  const none = !tasks.value.length && !adding;
   return (
     <section class="page board-page" aria-labelledby="taskT">
-      <h2 id="taskT">Tasks
-        <span class="bset">
-          <label class="maxrun">Delete chats when concluded
-            <input type="checkbox" checked={deleteChats} onChange={(e) => setBoardSettings({ deleteChats: e.currentTarget.checked }).catch(fail)} />
-          </label>
-          <label class="maxrun">Max running
-            <input type="number" min={1} max={50} value={max} aria-label="Maximum agents running at a time"
-              onChange={(e) => { const n = Number(e.currentTarget.value); setBoardSettings({ max: n }).catch((x) => { e.currentTarget.value = String(boardSettings.value.max); fail(x); }); }} />
-          </label>
-        </span>
-      </h2>
-      <div class="board">
-        {LANES.map(([lane, label]) => {
-          const list = tasks.value.filter((t) => t.lane === lane);
-          const closed = lane === 'concluded' && !open;
+      <h2 id="taskT">Tasks<button class="btn" type="button" onClick={() => setAdding(true)}><Icon n="plus" />New task</button></h2>
+      <div class="tlist">
+        {adding && <AddBox done={() => setAdding(false)} />}
+        {none && <p class="hint">Nothing yet. Ask Daedalus in a chat, or add one here.</p>}
+        {groups.map(([lane, label]) => {
+          const list = tasks.value.filter((t) => t.lane === lane).reverse();
+          if (!list.length) return null;
+          const shown = lane === 'done' && !all ? list.slice(0, 5) : list;
           return (
-            <div data-lane={lane} class={(over === lane ? 'lane over' : 'lane') + (closed ? ' closed' : '')} onDragOver={(e) => { e.preventDefault(); setOver(lane); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(''); }} onDrop={(e) => drop(lane, e)}>
-              <div class="lhead"><span class="lname">{label}</span><span class="count">{list.length}</span><span class="grow" />
-                {lane === 'concluded'
-                  ? <button class="ico" type="button" aria-expanded={open} aria-label={open ? 'Collapse Concluded' : 'Expand Concluded'} onClick={() => setOpen(!open)}><span class={open ? 'chev open' : 'chev'}><Icon n="chevron" /></span></button>
-                  : <>
-                    <button class={lanes.value[lane] ? 'ico trig on' : 'ico trig'} type="button" aria-pressed={lanes.value[lane]} aria-label={`Run an agent when a card enters ${label}`} title={lanes.value[lane] ? 'An agent runs when a card enters this lane' : 'Run an agent when a card enters this lane'} onClick={() => setLaneRun(lane, !lanes.value[lane]).catch(fail)}><Icon n="bolt" /></button>
-                    <button class="ico" type="button" aria-label={`Add to ${label}`} title="Add task" onClick={() => setAdding(lane)}><Icon n="plus" /></button>
-                  </>}
-              </div>
-              {!closed && <div class="cards">
-                {adding === lane && <AddBox lane={lane} done={() => setAdding('')} />}
-                {list.map((t) => <Card t={t} edit={() => setEdit(t)} />)}
-              </div>}
+            <div class="tgroup" data-lane={lane}>
+              <div class="hint">{label} · {list.length}</div>
+              <ul aria-label={label}>{shown.map((t) => <Row t={t} edit={() => setEdit(t)} approve={() => approve(t)} />)}</ul>
+              {lane === 'done' && list.length > 5 && !all && <button class="clink" type="button" onClick={() => setAll(true)}>Show all {list.length}</button>}
             </div>
           );
         })}
@@ -64,36 +41,28 @@ export function TasksPage() {
   );
 }
 
-function Card({ t, edit }: { t: Task; edit: () => void }) {
+function Row({ t, edit, approve }: { t: Task; edit: () => void; approve: () => void }) {
   const running = !!t.chat && !!chats.value.find((c) => c.id === t.chat)?.running;
+  const last = t.comments[t.comments.length - 1];
   return (
-    <div class={running ? 'card busy' : 'card'} draggable onDragStart={(e) => e.dataTransfer?.setData('text/plain', t.id)}>
+    <li class={running ? 'trow busy' : 'trow'}>
       <button type="button" class="cmain" onClick={edit}>
-        <span class="ctitle">{t.title}</span>
-        {t.description && <span class="cdesc">{t.description}</span>}
+        <span class="line"><span class="ctitle">{t.title}</span>{t.agent && <span class="hint">{agentLabel(t.agent)}</span>}</span>
+        {t.error ? <span class="sub err">{t.error}</span> : t.warn ? <span class="sub warn">{t.warn}</span>
+          : last ? <span class="sub hint">{last.text.slice(0, 140)}</span> : t.description && <span class="sub hint">{t.description.slice(0, 140)}</span>}
       </button>
-      {t.repos.length > 0 && <div class="crepos">{t.repos.map((r) => <span>{r === '.' ? 'workspace' : r}</span>)}</div>}
-      {t.warn && <div class="cwarn" title={t.warn}>{t.warn}</div>}
-      {(t.chat || t.error || t.agent) && (
-        <div class="cfoot">
-          {running ? <span class="work"><i />Working</span>
-            : <>
-              {t.error && <span class="cerr" title={t.error}>{t.error}</span>}
-              {t.chat && <button type="button" class="clink" onClick={async () => { if (await go('chat')) openChat(t.chat!); }}>Open chat</button>}
-            </>}
-          {t.agent && <span class="cagent">{agentLabel(t.agent)}</span>}
-        </div>
-      )}
-    </div>
+      {running && <span class="work"><i />Working</span>}
+      {t.lane === 'review' && <button class="btn" type="button" onClick={approve}>Done</button>}
+    </li>
   );
 }
 
-function AddBox({ lane, done }: { lane: Lane; done: () => void }) {
+function AddBox({ done }: { done: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
   const sent = useRef(false); // Enter and the blur it causes must not add twice
-  const submit = () => { if (sent.current) return; sent.current = true; const t = ref.current!.value.trim(); if (t) addTask(t, lane).catch(fail); done(); };
-  return <input ref={ref} class="addbox" aria-label="Task title" placeholder="Task title" autocomplete="off"
+  const submit = () => { if (sent.current) return; sent.current = true; const t = ref.current!.value.trim(); if (t) addTask(t).catch(fail); done(); };
+  return <input ref={ref} class="addbox" aria-label="Task title" placeholder="Task title, then Enter" autocomplete="off"
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') done(); }} onBlur={submit} />;
 }
 
@@ -123,7 +92,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const runs = live.chats.flatMap((id) => chats.value.find((c) => c.id === id) ?? []);
   const save = async () => {
     if (!title.trim()) return;
-    if (lane === 'concluded' && task.lane !== 'concluded' && !(await askConfirm(asking(task)))) return;
+    if (lane === 'done' && task.lane !== 'done' && !(await askConfirm(APPROVE))) return;
     updateTask(task.id, { title: title.trim(), description, lane, agent, ...(locked ? {} : { repos: repos.filter((r) => found.repos.includes(r)) }) }).catch(fail);
     close();
   };

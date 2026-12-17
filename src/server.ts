@@ -6,7 +6,7 @@ import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, lo
 import { loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
-import { loadTasks, loadLanes, loadSettings as loadBoardSettings, setSettings as setBoardSettings, setLane, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
+import { loadTasks, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
 import { maybeReview } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
@@ -129,17 +129,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     try { return json(res, 200, { text: saveMemory(wsOf(), b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
   if (p === "/api/tasks" && m === "GET") return json(res, 200, loadTasks());
-  if (p === "/api/lanes" && m === "GET") return json(res, 200, loadLanes());
-  if (p === "/api/tasks-settings" && m === "GET") return json(res, 200, loadBoardSettings());
-  if (p === "/api/tasks-settings" && m === "PUT") {
-    try { return json(res, 200, setBoardSettings(await readBody(req))); } catch (e) { throw new HttpError(400, (e as Error).message); }
-  }
   if (p === "/api/repos" && m === "GET") { const root = agentCwd(url.searchParams.get("agent") || undefined); return json(res, 200, { root, repos: listRepos(root) }); }
-  const lm = /^\/api\/lanes\/([^/]+)$/.exec(p);
-  if (lm && m === "PUT") {
-    const b = await readBody(req);
-    try { return json(res, 200, setLane(lm[1], b.run)); } catch (e) { throw new HttpError(400, (e as Error).message); }
-  }
   const rt = /^\/api\/tasks\/([^/]+)\/run$/.exec(p);
   if (rt && m === "POST") {
     if (!loadTasks().some((t) => t.id === rt[1])) throw new HttpError(404, "not found");

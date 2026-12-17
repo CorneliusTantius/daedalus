@@ -53,7 +53,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .sellist>.on{background:var(--acc-soft);color:var(--acc)}
   .sellist>[aria-selected=true]{color:var(--acc)}
 
-  label:not(.switch,.wsitem,.maxrun){display:block;margin:0 0 -.15rem;font-size:.8rem;color:var(--fg2)}
+  label:not(.switch,.wsitem){display:block;margin:0 0 -.15rem;font-size:.8rem;color:var(--fg2)}
   .switch{display:inline-flex;align-items:center;gap:.6rem;margin:0;font-size:.86rem;color:var(--fg2);cursor:pointer;user-select:none}
   .switch input{appearance:none;position:relative;flex:none;width:2.25rem;height:1.25rem;margin:0;background:var(--surface3);border:1px solid var(--line2);border-radius:999px;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
   .switch input::after{content:"";position:absolute;top:50%;left:.2rem;width:.85rem;height:.85rem;margin-top:-.425rem;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
@@ -105,8 +105,6 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .sgtext{margin:0;padding:.7rem .8rem;max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:.82rem/1.55 var(--mono);color:var(--fg2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
   .sg details summary{cursor:pointer;color:var(--mute);font-size:.8rem}
   .sg details .sgtext{margin-top:.5rem}
-  .maxrun{display:inline-flex;align-items:center;gap:.5rem;margin:0;font-size:.86rem;color:var(--fg2)}
-  .maxrun input{width:5.5rem;text-align:right}
   .clink{padding:0;background:none;border:0;color:var(--acc);font-size:.8rem;cursor:pointer}
   .clink:hover{text-decoration:underline}
   .ferr{margin-right:auto;color:var(--warn)}

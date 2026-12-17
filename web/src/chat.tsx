@@ -88,7 +88,7 @@ function Launch() {
 
 // The board cards this chat created, with where each one is now.
 function ChatTasks() {
-  const mine = tasks.value.filter((t) => t.origin === chatId.value && t.lane !== 'concluded');
+  const mine = tasks.value.filter((t) => t.origin === chatId.value && t.lane !== 'done');
   if (!mine.length) return null;
   return (
     <ul class="ctasks" aria-label="Cards from this chat">
