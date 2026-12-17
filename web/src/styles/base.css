@@ -1,15 +1,15 @@
 /* Daedalus "night shift" v2: ink surfaces, hairlines, HUD corner ticks, one lime accent; cyan means "live". Tokens and shared parts only. */
 :root{
-  --bg:#06080c;--surface:#0b0f16;--surface2:#111723;--surface3:#18202f;
-  --line:#1b2331;--line2:#2a3547;
-  --fg:#e7eef8;--fg2:#b4c0d3;--mute:#7887a0;
-  --acc:#c5e063;--acc-ink:#141a00;--acc-soft:#1b2110;
-  --hot:#3ee6d0;--warn:#ffc35a;--err:#ff6472;--ok:#d4ff3f;
-  --glow:none;
-  --glow-hot:none;
+  --bg:#050607;--surface:#0a0c0f;--surface2:#0f1215;--surface3:#161a1f;
+  --line:#181c21;--line2:#262c34;
+  --fg:#eef2f6;--fg2:#b6bfca;--mute:#6f7a89;
+  --acc:#19f5d0;--acc-ink:#021512;--acc-soft:#08201d;
+  --hot:#19f5d0;--warn:#ffc35a;--err:#ff4d6d;--ok:#19f5d0;
+  --glow:0 0 16px -4px color-mix(in srgb,var(--acc) 70%,transparent);
+  --glow-hot:0 0 16px -4px color-mix(in srgb,var(--acc) 70%,transparent);
   --shadow:0 16px 40px -16px #000;
   --grid:#ffffff06;
-  --r:8px;--r2:14px;--ctl:2.25rem;--gap:.5rem;--ic:1.05rem;
+  --r:6px;--r2:10px;--ctl:2.25rem;--gap:.5rem;--ic:1.05rem;
   --sans:"Geist Variable",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,monospace;
   color-scheme:dark;
@@ -111,3 +111,8 @@ dialog.confirm .btn{min-width:5rem}
 
 .hud::before,.cbox::before{display:none}
 .diagram .label{font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+
+/* v3: near-black, one neon accent kept for what is live or primary */
+h1,h2,h3{letter-spacing:-.03em}
+.btn.primary{box-shadow:var(--glow)}
+.chip{border-radius:4px}
