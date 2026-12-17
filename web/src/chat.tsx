@@ -44,7 +44,8 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
   const html = md(body);
   useEffect(() => { addCopy(ref.current!); drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
   return (
-    <div class="msg bot">
+    <div class={choices.length ? 'msg bot decision' : 'msg bot'}>
+      {choices.length > 0 && <span class="tag">// Decision</span>}
       <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
       {choices.length > 0 && <div class="choices">
         {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}

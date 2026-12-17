@@ -162,3 +162,7 @@ main{grid-row:1}
 }
 /* the palette's search field has no box of its own */
 dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;border:0;box-shadow:none;outline:none}
+
+/* A reply that asks for a decision stands out as a card: accent edge, the tag, the choices as its actions. */
+.msg.bot.decision{border-left:2px solid var(--acc);padding-left:.9rem;box-shadow:var(--glow)}
+.msg.bot.decision>.tag{display:block;margin-bottom:.3rem}
