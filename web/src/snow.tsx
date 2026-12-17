@@ -1,15 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 
-// The December surprise, on by default, the palette toggles it. A cosmetic choice, so it stays in this browser.
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const saved = localStorage.getItem('snow');
-export const snow = signal(!still && saved !== '0');
-export const toggleSnow = () => { snow.value = !snow.value; localStorage.setItem('snow', snow.value ? '1' : '0'); };
+// Always snowing, unless the system asks for less motion.
+const on = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Snow() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const on = snow.value;
   useEffect(() => {
     const c = ref.current;
     if (!c) return;

@@ -5,7 +5,6 @@ import { sortAgents } from './order';
 import { match } from './palette';
 import { Icon } from './icons';
 import { NAV } from './nav';
-import { snow, toggleSnow } from './snow';
 
 export const paletteOpen = signal(false);
 
@@ -18,7 +17,6 @@ function commands(): Cmd[] {
     { group: 'Go', label: 'Settings', icon: 'settings', run: () => { modalOpen.value = true; } },
     ...sortAgents(settings.value.agents, settings.value.defaultAgent).map((a): Cmd => ({ group: 'New chat', label: a.name, icon: 'plus', run: () => toChat(() => newChat(a.id)) })),
     ...chats.value.map((c): Cmd => ({ group: 'Chat', label: c.title || 'Untitled', icon: 'chat', run: () => toChat(() => openChat(c.id)) })),
-    { group: 'Fun', label: snow.value ? 'Stop the snow' : 'Let it snow', icon: 'snow', run: toggleSnow },
   ];
 }
 
