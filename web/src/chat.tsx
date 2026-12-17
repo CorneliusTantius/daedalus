@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
 import { agentLabel } from './label';
@@ -11,8 +12,8 @@ import { paletteOpen } from './commands';
 import { Deck } from './pages/tasks';
 
 function ChatHead() {
-  const chat = chats.value.find((c) => c.id === chatId.value);
   const m = chatMeta.value;
+  const chat = chats.value.find((c) => c.id === m.id);
   const st = chatId.value && conn.value !== 'open' ? conn.value : '';
   const chips = [engines.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
   return (
@@ -151,7 +152,7 @@ function Log() {
       <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!stick.current); }}>
         {!list.length && <Launch />}
-        {shown.map((g) => {
+        <Fragment key={`${chatMeta.value.id}:${cur}`}>{shown.map((g) => {
           if (!Array.isArray(g)) {
             if (g.kind === 'bot') return <Bot text={g.text} open={!running.value && list.indexOf(g) > lastUser} drawn={follow} />;
             if (g.kind === 'user') return <div class="msg user">{g.text}</div>;
@@ -173,7 +174,7 @@ function Log() {
               })}
             </details>
           );
-        })}
+        })}</Fragment>
         {running.value && list[list.length - 1]?.kind !== 'bot' && <div class="typing" role="status" aria-label="Working"><i /><i /><i /></div>}
       </div>
       {n > 1 && <div class="pager" role="group" aria-label="Messages">

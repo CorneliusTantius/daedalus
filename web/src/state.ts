@@ -30,7 +30,7 @@ export const conn = signal<'connecting' | 'open' | 'disconnected'>('connecting')
 export const settings = signal<Settings>({ roles: [], workspaces: [], defaultWorkspace: '', defaultAgent: '', agents: [] });
 export interface Engine { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
 export const engines = signal<Engine[]>([]);
-export const chatMeta = signal<{ agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
+export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
 export const settingsTab = signal('');
 export const drawer = signal(false);
 export const modalOpen = signal(false);
@@ -102,11 +102,10 @@ function stream(id: string) {
 export async function openChat(id: string) {
   es?.close();
   clearTimeout(retry);
-  chatId.value = id;
-  events.value = [];
+  chatId.value = id; // the old chat stays on screen until the new one arrives, then they swap together
   const c = await api<{ events: ChatEvent[]; running: boolean; agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>(`/chats/${id}`);
   if (chatId.value !== id) return;
-  chatMeta.value = { agent: c.agent, provider: c.provider, model: c.model, thinking: c.thinking };
+  chatMeta.value = { id, agent: c.agent, provider: c.provider, model: c.model, thinking: c.thinking };
   events.value = c.events;
   running.value = c.running;
   stream(id);
