@@ -144,6 +144,7 @@ function Log() {
   const lastUser = list.findLastIndex((i) => i.kind === 'user');
   useEffect(() => { stick.current = true; setAway(false); }, [chatId.value]);
   return (
+    <>
     <div class="logwrap">
       <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!stick.current); }}>
@@ -173,13 +174,14 @@ function Log() {
         })}</Fragment>
         {running.value && list[list.length - 1]?.kind !== 'bot' && <div class="typing" role="status" aria-label="Working"><i /><i /><i /></div>}
       </div>
+      {away && <button class="down" type="button" aria-label="Scroll to latest" title="Latest" onClick={() => { const el = ref.current!; stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); }}><Icon n="chevron" /></button>}
+    </div>
       {n > 1 && <div class="pager" role="group" aria-label="Messages">
         <button class="ico" type="button" aria-label="Older" disabled={cur === 0} onClick={() => page(-1)}><Icon n="chevron" /></button>
         <span>{cur + 1} / {n}</span>
         <button class="ico" type="button" aria-label="Newer" disabled={cur === n - 1} onClick={() => page(1)}><Icon n="chevron" /></button>
       </div>}
-      {away && <button class="down" type="button" aria-label="Scroll to latest" title="Latest" onClick={() => { const el = ref.current!; stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); }}><Icon n="chevron" /></button>}
-    </div>
+    </>
   );
 }
 

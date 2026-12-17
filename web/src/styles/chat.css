@@ -108,14 +108,19 @@ summary::-webkit-details-marker{display:none}
 .blk-steps li.doing{color:var(--fg)}
 .blk-steps li.doing span{border-color:var(--hot);box-shadow:var(--glow-hot)}
 
-.pager{position:absolute;right:1.25rem;top:.75rem;z-index:2;display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.2rem;background:var(--surface2);border:1px solid var(--line2);border-radius:var(--pill);font:500 .62rem var(--mono);color:var(--mute)}
-.pager .ico{width:1.6rem;height:1.6rem}
+/* exchange pager: flat, in the header row on the right, lined up with the column edge */
+.pager{position:absolute;top:.9rem;right:max(1.25rem,calc(50% - 22rem));z-index:2;display:flex;align-items:center;gap:.15rem;height:2.3rem;font:500 .62rem var(--mono);letter-spacing:.08em;color:var(--mute);font-variant-numeric:tabular-nums}
+.pager span{min-width:3.2rem;text-align:center}
+.pager .ico{width:1.5rem;height:1.5rem}
+.pager .ico .icon{width:.85rem;height:.85rem}
 .pager .ico:first-child .icon{transform:rotate(-90deg)}
 .pager .ico:last-child .icon{transform:rotate(90deg)}
+main.chat:has(.pager) .chead{padding-right:calc(var(--pad) + 7rem)}
 
 @media(max-width:760px){
   .chead,.log,.composer{--pad:.9rem}
   .chead{--pad:.75rem}
+  .pager{right:.75rem;top:.5rem}
 
   .log{padding-top:1.25rem}
   .user{max-width:90%}
