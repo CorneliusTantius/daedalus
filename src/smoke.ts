@@ -339,9 +339,15 @@ assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt,
 await point("~"); // earlier tests left the default workspace on a deleted folder
 const ws0 = await (await call("/api/settings")).json();
 const work = { ...ws0.workspaces[0], id: "work", name: "Work", connectors: [], skills: ["task-board"] };
-assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review", strong: true }] })).status, 200);
+assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
 assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);
+// a role can use its own model/thinking in one workspace; a bad thinking level is refused
+const ov = (o: object) => call("/api/settings", "PUT", { workspaces: [{ ...work, overrides: { reviewer: o } }, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] });
+assert.equal((await ov({ provider: "", model: "big-model", thinking: "" })).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "work-reviewer").model, "big-model");
+assert.equal((await ov({ provider: "", model: "", thinking: "nope" })).status, 400);
+assert.equal((await call("/api/settings", "PUT", { workspaces: [work, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
 assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at work\n" })).status, 200);
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
 assert.equal((await call("/api/memory?workspace=nope")).status, 404);

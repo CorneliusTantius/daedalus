@@ -13,9 +13,10 @@ export type ChatEvent =
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
 // A workspace: a folder ('~' = home), its engine and models, and which connectors and skills it may use (null = every enabled one); it has its own memory.
-// A role (lead, coder, reviewer...) is who does the work, shared by all workspaces; strong roles use strongModel. An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
-export interface Workspace { id: string; name: string; path: string; provider: string; model: string; strongModel: string; thinking: string; prompt: string; connectors: string[] | null; skills: string[] | null }
-export interface Role { id: string; name: string; description: string; systemPrompt: string; strong: boolean }
+// A role (lead, coder, reviewer...) is who does the work, shared by all workspaces; a workspace can give each role its own engine, model and thinking (overrides). An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
+export interface Workspace { id: string; name: string; path: string; provider: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Run { provider: string; model: string; thinking: string }
+export interface Role { id: string; name: string; description: string; systemPrompt: string }
 export interface Agent { id: string; name: string; description: string; workspace: string; role: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 export interface Settings { roles: Role[]; workspaces: Workspace[]; defaultWorkspace: string; defaultAgent: string; agents: Agent[] }
 

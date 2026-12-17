@@ -126,3 +126,5 @@ dialog.settings[open]{display:flex;flex-direction:column}
   :is(dialog,.page) .panel{padding:1rem}
   :is(dialog,.page) .cols{grid-template-columns:1fr}
 }
+.rolerun{margin-top:1rem}
+.rolerun>b{display:block;margin-bottom:.25rem}

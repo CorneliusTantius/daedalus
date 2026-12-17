@@ -224,6 +224,11 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       const prov = registry.find((x) => x.id === w?.provider);
       if (!prov) throw new HttpError(400, `workspace "${w?.name}": unknown engine`);
       if (w.thinking && !prov.thinkingLevels?.includes(w.thinking)) throw new HttpError(400, `workspace "${w.name}": ${prov.label} has no thinking level "${w.thinking}"`);
+      for (const [role, o] of Object.entries((w.overrides ?? {}) as Record<string, { provider?: string; thinking?: string }>)) {
+        const op = o?.provider ? registry.find((x) => x.id === o.provider) : prov;
+        if (!op) throw new HttpError(400, `workspace "${w.name}", ${role}: unknown engine`);
+        if (o?.thinking && !op.thinkingLevels?.includes(o.thinking as never)) throw new HttpError(400, `workspace "${w.name}", ${role}: ${op.label} has no thinking level "${o.thinking}"`);
+      }
     }
     try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }

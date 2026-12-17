@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { connectors, engines, loadModels, saveSettings, settings, skills, type Role, type Workspace } from '../state';
+import { connectors, engines, loadModels, saveSettings, settings, skills, type Role, type Run, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
@@ -83,11 +83,11 @@ export function AgentsPage() {
   const levels = prov?.thinkingLevels ?? [];
   const addW = () => {
     const d = s.workspaces.find((w) => w.id === s.defaultWorkspace) ?? s.workspaces[0];
-    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', strongModel: '', thinking: '', prompt: '', connectors: null, skills: null };
+    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', overrides: {}, prompt: '', connectors: null, skills: null };
     setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
   const addR = () => {
-    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '', strong: false };
+    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '' };
     setS({ ...s, roles: [...s.roles, r] }); setSel('r:' + r.id);
   };
   const delW = async () => {
@@ -109,7 +109,7 @@ export function AgentsPage() {
       // a brand-new item gets a readable id from its name; stored ids never change
       const fix = <T extends { id: string; name: string }>(list: T[], old: { id: string }[]) =>
         list.map((x) => { const name = x.name.trim() || x.id; return { ...x, name, id: old.some((o) => o.id === x.id) ? x.id : slug(name) + '-' + rnd() }; });
-      const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~', model: w.model.trim(), strongModel: w.strongModel.trim() }));
+      const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~', model: w.model.trim() }));
       const roles = fix(s.roles, base.roles);
       const idOf = Object.fromEntries([...s.workspaces.map((w, i) => ['w:' + w.id, 'w:' + workspaces[i].id]), ...s.roles.map((r, i) => ['r:' + r.id, 'r:' + roles[i].id])]);
       const wi = s.workspaces.findIndex((w) => w.id === s.defaultWorkspace);
@@ -141,7 +141,7 @@ export function AgentsPage() {
           <div class="cols run">
             <div>
               <label for="wprov">Engine</label>
-              <Select id="wprov" value={cw.provider} onChange={(provider) => setW({ ...cw, provider, model: '', strongModel: '', thinking: '' })}
+              <Select id="wprov" value={cw.provider} onChange={(provider) => setW({ ...cw, provider, model: '', thinking: '', overrides: {} })}
                 options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
             </div>
             <div>
@@ -154,10 +154,35 @@ export function AgentsPage() {
               {!levels.length && <div class="hint">No thinking control on this engine</div>}
             </div>
           </div>
-          <div>
-            <ModelPick key={cw.id + ':strong'} id="wstrong" label="Strong model" provider={cw.provider} value={cw.strongModel} onChange={(strongModel) => setW({ ...cw, strongModel })} />
-            <div class="hint">Used by coder and reviewer roles</div>
-          </div>
+        </Sec>
+
+        <Sec title="Roles here">
+          <p class="hint">Each role can use its own engine, model and thinking in this workspace. Empty means the same as above.</p>
+          {s.roles.map((r) => {
+            const o: Run = cw.overrides[r.id] ?? { provider: '', model: '', thinking: '' };
+            const set = (n: Run) => setW({ ...cw, overrides: { ...cw.overrides, [r.id]: n } });
+            const op = o.provider || cw.provider, lv = engines.value.find((p) => p.id === op)?.thinkingLevels ?? [];
+            return (
+              <div class="rolerun">
+                <b>{r.name}</b>
+                <div class="cols run">
+                  <div>
+                    <label for={'ro-p-' + r.id}>Engine</label>
+                    <Select id={'ro-p-' + r.id} value={o.provider} onChange={(provider) => set({ provider, model: '', thinking: '' })}
+                      options={[{ value: '', label: 'Same' }, ...engines.value.filter((p) => p.id !== cw.provider).map((p) => ({ value: p.id, label: p.label }))]} />
+                  </div>
+                  <div>
+                    <ModelPick key={cw.id + r.id + op} id={'ro-m-' + r.id} label="Model" provider={op} value={o.model} onChange={(model) => set({ ...o, model })} />
+                  </div>
+                  <div>
+                    <label for={'ro-t-' + r.id}>Thinking level</label>
+                    <Select id={'ro-t-' + r.id} disabled={!lv.length} value={o.thinking} onChange={(thinking) => set({ ...o, thinking })}
+                      options={[{ value: '', label: 'Same' }, ...lv.map((l) => ({ value: l, label: l }))]} />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </Sec>
 
         <Sec title="Prompt">
@@ -194,7 +219,6 @@ export function AgentsPage() {
           <Field id="rdesc" label="Description">
             <input id="rdesc" value={cr.description} autocomplete="off" maxLength={100} placeholder="what it does, in a few words" onInput={(e) => setR({ ...cr, description: e.currentTarget.value })} />
           </Field>
-          <Switch checked={cr.strong} onChange={(strong) => setR({ ...cr, strong })} label="Uses the strong model" />
         </Sec>
 
         <Sec title="System prompt">
