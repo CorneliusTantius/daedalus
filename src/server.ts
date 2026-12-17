@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./core/config.js";
@@ -28,8 +29,14 @@ const readBody = async (req: IncomingMessage) => {
   for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, "body too large"); s += c; }
   try { return JSON.parse(s || "{}"); } catch { throw new HttpError(400, "invalid json"); }
 };
+// Text over a few KB is gzipped when the browser accepts it; the page and the API are mostly text, and Tailscale does not compress.
+const gz = (res: ServerResponse, status: number, type: string, data: Buffer | string, headers: Record<string, string> = {}) => {
+  const buf = Buffer.from(data);
+  const ok = buf.length > 1024 && /gzip/.test(String(res.req?.headers["accept-encoding"] ?? ""));
+  res.writeHead(status, { "content-type": type, ...(ok ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}), ...headers }).end(ok ? gzipSync(buf) : buf);
+};
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
-  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
+  gz(res, status, "application/json", JSON.stringify(body), headers);
 
 const serveStatic = async (path: string, res: ServerResponse) => {
   const rel = normalize(decodeURIComponent(path)).replace(/^([/\\]|\.\.[/\\])+/, "");
@@ -39,7 +46,11 @@ const serveStatic = async (path: string, res: ServerResponse) => {
   let data = rel && file.startsWith(webDist) ? await tryRead(file) : undefined;
   if (!data) { file = join(webDist, "index.html"); data = await tryRead(file); }
   if (!data) return res.writeHead(503, { "content-type": "text/plain" }).end("frontend not built: run npm run build");
-  res.writeHead(200, { "content-type": mime[extname(file)] ?? "application/octet-stream" }).end(data);
+  // built files carry a hash in their name, so they never change; the page itself must be re-checked
+  const hashed = file.startsWith(join(webDist, "assets") + sep);
+  const type = mime[extname(file)] ?? "application/octet-stream";
+  if (/^(text|application\/(javascript|json))|svg/.test(type) || type.includes("javascript")) gz(res, 200, type, data, { "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" });
+  else res.writeHead(200, { "content-type": type, "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" }).end(data);
 };
 
 const stream = (req: IncomingMessage, res: ServerResponse, id: string, after: number) => {
