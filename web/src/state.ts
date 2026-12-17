@@ -12,9 +12,12 @@ export type ChatEvent =
   | { type: 'compacted' }
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
-// cwd: '' = global workspace, '~' = home, else one of the workspaces; connectors/skills: allowed ids, null = every enabled one
-export interface Agent { id: string; name: string; description: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
-export interface Settings { cwd: string; workspaces: string[]; defaultAgent: string; agents: Agent[] }
+// A workspace: a folder ('~' = home), its engine and models, and which connectors and skills it may use (null = every enabled one); it has its own memory.
+// A role (lead, coder, reviewer...) is who does the work, shared by all workspaces; strong roles use strongModel. An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
+export interface Workspace { id: string; name: string; path: string; provider: string; model: string; strongModel: string; thinking: string; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Role { id: string; name: string; description: string; systemPrompt: string; strong: boolean }
+export interface Agent { id: string; name: string; description: string; workspace: string; role: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+export interface Settings { roles: Role[]; workspaces: Workspace[]; defaultWorkspace: string; defaultAgent: string; agents: Agent[] }
 
 // UI state only; the backend owns everything authoritative.
 export const chats = signal<ChatInfo[]>([]);
@@ -22,11 +25,11 @@ export const chatId = signal<string | null>(null);
 export const events = signal<ChatEvent[]>([]);
 export const running = signal(false);
 export const conn = signal<'connecting' | 'open' | 'disconnected'>('connecting');
-export const settings = signal<Settings>({ cwd: '', workspaces: [], defaultAgent: 'daedalus', agents: [] });
+export const settings = signal<Settings>({ roles: [], workspaces: [], defaultWorkspace: '', defaultAgent: '', agents: [] });
 export interface Engine { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
 export const engines = signal<Engine[]>([]);
 export const chatMeta = signal<{ agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
-export const settingsTab = signal('workspaces');
+export const settingsTab = signal('');
 export const drawer = signal(false);
 export const modalOpen = signal(false);
 export interface Connector { id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
@@ -140,7 +143,7 @@ export async function newChat(agent?: string) {
 export async function init() {
   try {
     const [, s, p, c, k, mem, rt, oa, tk, ln, mx] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks'), api<Record<Lane, boolean>>('/lanes'), api<{ max: number; deleteChats: boolean }>('/tasks-settings')]);
-    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx;
+    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa; tasks.value = tk; lanes.value = ln; boardSettings.value = mx;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
     if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
     // the board changes on its own while agents hand cards on, so it refreshes faster
@@ -198,7 +201,8 @@ export async function saveConnectors(list: Connector[]) {
   oauthIds.value = await api<string[]>('/oauth'); // removed connectors are signed out
 }
 
-export async function saveSettings(s: Settings) {
+// roles and workspaces are replaced as given; agents are derived by the server
+export async function saveSettings(s: Pick<Settings, 'roles' | 'workspaces' | 'defaultWorkspace'>) {
   await api('/settings', 'PUT', s);
   settings.value = await api<Settings>('/settings');
 }
@@ -238,8 +242,14 @@ export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/engi
 export const probeEndpoint = (id: string, body: { name: string; baseUrl: string; apiKey: string; api: string }) =>
   api<{ ok: boolean; message: string }>(`/engines/${id}/test`, 'POST', body);
 
+// Memory belongs to one workspace; memoryWs is the one the Memory screen shows.
+export const memoryWs = signal('');
+export async function loadMemory(ws: string) {
+  memory.value = (await api<{ text: string }>(`/memory?workspace=${encodeURIComponent(ws)}`)).text;
+  memoryWs.value = ws;
+}
 export async function saveMemory(text: string) {
-  memory.value = (await api<{ text: string }>('/memory', 'PUT', { text })).text;
+  memory.value = (await api<{ text: string }>(`/memory?workspace=${encodeURIComponent(memoryWs.value)}`, 'PUT', { text })).text;
 }
 
 export async function saveRoutines(list: Routine[]) {

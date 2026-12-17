@@ -3,6 +3,7 @@ import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routin
 import { askConfirm } from '../confirm';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
 import { toastError } from '../toast';
+import { agentLabel } from '../label';
 
 // Server-owned run history is not editable; compare and save only the fields the form controls.
 type Row = Routine & { key: string; isNew: boolean };
@@ -74,7 +75,7 @@ export function RoutinesPage() {
             <Select id="rtagent" value={cur.agent} onChange={(agent) => set({ agent })}
               options={[
                 ...(agents.some((a) => a.id === cur.agent) ? [] : [{ value: cur.agent, label: `${cur.agent || 'Choose an agent'} (missing)` }]),
-                ...agents.map((a) => ({ value: a.id, label: a.name })),
+                ...agents.map((a) => ({ value: a.id, label: agentLabel(a.id) })),
               ]} />
           </Field>
         </Sec>

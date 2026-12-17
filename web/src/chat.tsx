@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, stop, tasks, type Item } from './state';
+import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, stop, tasks, type Item, type Task } from './state';
+import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
 import { drawDiagrams } from './diagrams';
@@ -54,16 +55,26 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
 // What shows in a chat with no messages yet: what needs you, and where you left off.
 function Launch() {
   const busy = chats.value.filter((c) => c.running).length;
-  const review = tasks.value.filter((t) => t.lane === 'review').length;
+  // Cards waiting for you: in review, or failed. Newest activity first (last comment, else creation).
+  const last = (t: Task) => t.comments[t.comments.length - 1];
+  const needs = tasks.value.filter((t) => t.lane === 'review' || t.error).sort((a, b) => (last(b)?.at ?? b.createdAt) - (last(a)?.at ?? a.createdAt));
   const recent = chats.value.filter((c) => c.id !== chatId.value && c.title).slice(0, 4);
   return (
     <div class="launch">
       <div class="mark" aria-hidden="true"><Icon n="logo" /></div>
       <h2>What are we building?</h2>
       <p class="hint">{chatMeta.value.agent?.name ?? 'Daedalus'} is ready.</p>
-      {(busy > 0 || review > 0) && <div class="tiles">
-        {busy > 0 && <div class="tile live"><b>{busy}</b><span>running now</span></div>}
-        {review > 0 && <button class="tile" type="button" onClick={() => go('tasks')}><b>{review}</b><span>in review</span></button>}
+      {busy > 0 && <div class="tiles"><div class="tile live"><b>{busy}</b><span>running now</span></div></div>}
+      {needs.length > 0 && <div class="needs">
+        <div class="hint">Needs you</div>
+        <ul class="recent" aria-label="Needs you">
+          {needs.map((t) => <li><button type="button" onClick={() => go('tasks')}>
+            <span class="col">
+              <span class="line"><span class="t">{t.title}</span><span class="hint">{agentLabel(t.agent)}</span></span>
+              <span class={t.error ? 'sub err' : 'sub hint'}>{t.error ?? last(t)?.text.slice(0, 140)}</span>
+            </span>
+          </button></li>)}
+        </ul>
       </div>}
       {recent.length > 0 && <ul class="recent" aria-label="Recent chats">
         {recent.map((c) => <li><button type="button" onClick={() => openChat(c.id)}>

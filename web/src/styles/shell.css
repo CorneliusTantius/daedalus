@@ -112,6 +112,12 @@ button.tile:hover{background:var(--surface3)}
 .recent button:hover{padding-left:.7rem;color:var(--acc)}
 .recent .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent .hint{flex:none}
+.needs{width:100%;margin-top:2rem}
+.needs .recent{margin-top:.4rem}
+.recent .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:.15rem}
+.recent .line{display:flex;gap:.6rem;align-items:baseline;min-width:0}
+.recent .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
+.recent .sub.err{color:var(--err)}
 
 .ctasks{list-style:none;margin:0;padding:.5rem max(1.25rem,calc(50% - 25rem)) 0;display:flex;flex-direction:column;gap:.3rem;max-height:9rem;overflow-y:auto;flex-shrink:0}
 .ctask{width:100%;display:flex;align-items:center;gap:var(--gap);padding:.35rem .7rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);font-size:.8rem;cursor:pointer}

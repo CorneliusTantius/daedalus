@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../core/config.js";
+import { agentId, loadConfig } from "../core/config.js";
 import { agentCwd, deleteChat, getChat, newAgentChat, renameChat, sendMessage } from "../core/chats.js";
 import { DATA, dataDir } from "../core/paths.js";
 import { branchOf, cleanup, listRepos, prepare } from "./worktrees.js";
@@ -62,7 +62,13 @@ export const setLane = (l: unknown, run: unknown) => {
 const lane = (v: unknown): Lane => { if (!LANES.includes(v as Lane)) throw new Error(`lane must be one of ${LANES.join(", ")}`); return v as Lane; };
 const title = (v: unknown) => { const t = String(v ?? "").trim(); if (!t || t.length > 200) throw new Error("a title (max 200 chars) is required"); return t; };
 const desc = (v: unknown) => { const d = String(v ?? ""); if (d.length > 20_000) throw new Error("description is too long (max 20,000 chars)"); return d; };
-const agent = (v: unknown) => { const a = String(v ?? ""); if (a && !loadConfig().agents.some((x) => x.id === a)) throw new Error(`unknown agent "${a}"`); return a; };
+// "<workspace>-<role>", or just a role ("reviewer"): that role in the workspace of `near`, the agent asking (else the default one).
+const agent = (v: unknown, near = "") => {
+  const a = String(v ?? ""), cfg = loadConfig(), ws = cfg.agents.find((x) => x.id === near)?.workspace ?? cfg.defaultWorkspace;
+  const id = cfg.agents.some((x) => x.id === a) || !a ? a : agentId(ws, a);
+  if (id && !cfg.agents.some((x) => x.id === id)) throw new Error(`unknown agent "${a}"`);
+  return id;
+};
 const repos = (v: unknown, agentId: string) => {
   if (!Array.isArray(v) || v.some((r) => typeof r !== "string")) throw new Error("repos must be a list of names");
   const known = listRepos(agentCwd(agentId || undefined));
@@ -83,7 +89,7 @@ export const addComment = (id: string, x: any, fromUi = false) => {
   if (!text || text.length > 10_000) throw new Error("a comment (max 10,000 chars) is required");
   if (t.comments.length >= 200) throw new Error("this card has too many comments");
   // only the web page speaks as the user; an agent names itself
-  const by = fromUi ? "you" : agent(x?.by) || "agent";
+  const by = fromUi ? "you" : agent(x?.by, t.agent) || "agent";
   update(id, { comments: [...t.comments, { by, text, at: Date.now() }] });
   return loadTasks().find((y) => y.id === id)!;
 };
@@ -154,10 +160,11 @@ const conclude = (id: string) => {
 };
 
 export const addTask = (x: any, fromUi = false) => {
-  const a = agent(x?.agent), l = x?.lane === undefined ? "todo" : lane(x.lane);
+  const l = x?.lane === undefined ? "todo" : lane(x.lane);
   approve(l, fromUi);
   // a card made by another card's agent reports to whoever asked for that one
   const from = typeof x?.from === "string" && getChat(x.from) ? x.from as string : undefined;
+  const a = agent(x?.agent, from && getChat(from)?.agent.id);
   const parent = from ? loadTasks().find((y) => y.chats.includes(from)) : undefined;
   const t: Task = { origin: parent ? parent.origin : from, id: randomUUID(), title: title(x?.title), description: desc(x?.description), lane: l, agent: a, repos: x?.repos === undefined ? [] : repos(x.repos, a), comments: [], chats: [], createdAt: Date.now() };
   write([...loadTasks(), t]);
@@ -168,7 +175,7 @@ export const addTask = (x: any, fromUi = false) => {
 export const patchTask = (id: string, x: any, fromUi = false) => {
   const list = loadTasks(), cur = list.find((t) => t.id === id);
   if (!cur) return undefined;
-  const a = x?.agent !== undefined ? agent(x.agent) : cur.agent, l = x?.lane !== undefined ? lane(x.lane) : cur.lane;
+  const a = x?.agent !== undefined ? agent(x.agent, cur.agent) : cur.agent, l = x?.lane !== undefined ? lane(x.lane) : cur.lane;
   if (l !== cur.lane) approve(l, fromUi);
   if (x?.repos !== undefined && cur.workdir) throw new Error("this card already has worktrees; its repos can no longer change");
   const next: Task = { ...cur, agent: a, lane: l, ...(l !== cur.lane && l !== "done" && l !== "concluded" && { told: undefined }), ...(l !== cur.lane && cur.error?.startsWith(FAILED) && { error: undefined }), ...(x?.title !== undefined && { title: title(x.title) }), ...(x?.description !== undefined && { description: desc(x.description) }), ...(x?.repos !== undefined && { repos: repos(x.repos, a) }) };

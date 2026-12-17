@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { connectors, loadModels, engines, saveSettings, settings, skills, type Agent } from '../state';
+import { connectors, engines, loadModels, saveSettings, settings, skills, type Role, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
-import { sortAgents } from '../order';
 
 const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
-const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent';
+const rnd = () => Math.random().toString(36).slice(2, 6);
+// readable id from a name; the random suffix keeps it unique
+const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '') || 'item';
 
-// Picks which connectors / skills an agent may use: everything enabled (null) or a chosen subset.
+// Picks which connectors / skills a workspace may use: everything enabled (null) or a chosen subset.
 function Scope({ noun, items, value, set }: { noun: string; items: { id: string; name: string; enabled: boolean }[]; value: string[] | null; set: (v: string[] | null) => void }) {
   if (!items.length) return <p class="hint">No {noun} yet.</p>;
   return (
@@ -30,56 +31,41 @@ function Scope({ noun, items, value, set }: { noun: string; items: { id: string;
   );
 }
 
-// Engine, model and thinking level, on one row.
-function Models({ a, set }: { a: Agent; set: (a: Agent) => void }) {
+// A model of an engine: picked from the engine's list, refreshed, or typed as a custom id.
+function ModelPick({ id, label, provider, value, onChange }: { id: string; label: string; provider: string; value: string; onChange: (v: string) => void }) {
   const [models, setModels] = useState<{ id: string; label: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [merr, setMerr] = useState('');
   const [custom, setCustom] = useState(false);
   const tok = useRef(0);
-  const prov = engines.value.find((p) => p.id === a.provider);
-  const levels = prov?.thinkingLevels ?? [];
-  const fetchModels = (id: string, model: string) => {
+  const fetchModels = (model: string) => {
     const t = ++tok.current;
-    if (!id) return;
+    if (!provider) return;
     setLoading(true); setMerr('');
-    loadModels(id).then((r) => {
+    loadModels(provider).then((r) => {
       if (t !== tok.current) return;
       setModels(r.models ?? []); setMerr(r.error ?? '');
       setCustom(!!model && !(r.models ?? []).some((m) => m.id === model));
     }).catch((e) => { if (t !== tok.current) return; setModels([]); setMerr(e.message); setCustom(!!model); })
       .finally(() => t === tok.current && setLoading(false));
   };
-  useEffect(() => { setModels([]); setCustom(false); fetchModels(a.provider, a.model); }, [a.id, a.provider]);
+  useEffect(() => { setModels([]); setCustom(false); fetchModels(value); }, [provider]);
   return (
-    <div class="cols run">
-      <div>
-        <label for="aprov">Engine</label>
-        <Select id="aprov" value={a.provider} onChange={(provider) => set({ ...a, provider, model: '', thinking: '' })}
-          options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
+    <>
+      <label for={id}>{label}</label>
+      <div class="inline">
+        <Select id={id} disabled={loading} value={custom ? CUSTOM : value}
+          onChange={(v) => { setCustom(v === CUSTOM); onChange(v === CUSTOM ? '' : v); }}
+          options={[
+            { value: '', label: loading ? 'Loading…' : 'Default' },
+            ...models.map((m) => ({ value: m.id, label: m.id === 'default' || !m.label || m.label === m.id ? m.label || m.id : `${m.label} — ${m.id}` })),
+            { value: CUSTOM, label: 'Custom…' },
+          ]} />
+        <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(value)}><Icon n="refresh" /></button>
       </div>
-      <div>
-        <label for="amodel">Model</label>
-        <div class="inline">
-          <Select id="amodel" disabled={loading} value={custom ? CUSTOM : a.model}
-            onChange={(v) => { setCustom(v === CUSTOM); set({ ...a, model: v === CUSTOM ? '' : v }); }}
-            options={[
-              { value: '', label: loading ? 'Loading…' : 'Default' },
-              ...models.map((m) => ({ value: m.id, label: m.id === 'default' || !m.label || m.label === m.id ? m.label || m.id : `${m.label} — ${m.id}` })),
-              { value: CUSTOM, label: 'Custom…' },
-            ]} />
-          <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(a.provider, a.model)}><Icon n="refresh" /></button>
-        </div>
-        {custom && <input aria-label="Custom model id" style="margin-top:.5rem" value={a.model} autocomplete="off" placeholder="model id" onInput={(e) => set({ ...a, model: e.currentTarget.value })} />}
-        {merr && <div class="note err">{merr}</div>}
-      </div>
-      <div>
-        <label for="athink">Thinking level</label>
-        <Select id="athink" disabled={!levels.length} value={a.thinking} onChange={(thinking) => set({ ...a, thinking })}
-          options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
-        {!levels.length && <div class="hint">No thinking control on this engine</div>}
-      </div>
-    </div>
+      {custom && <input aria-label="Custom model id" style="margin-top:.5rem" value={value} autocomplete="off" placeholder="model id" onInput={(e) => onChange(e.currentTarget.value)} />}
+      {merr && <div class="note err">{merr}</div>}
+    </>
   );
 }
 
@@ -88,83 +74,135 @@ export function AgentsPage() {
   const [sel, setSel] = useState('');
   const [busy, setBusy] = useState(false);
   const base = settings.value;
-  const onOpen = () => { setS(base); setSel(base.defaultAgent); };
-  const cur = s.agents.find((a) => a.id === sel);
-  const set = (a: Agent) => setS({ ...s, agents: s.agents.map((x) => (x.id === a.id ? a : x)) });
-  const prov = engines.value.find((p) => p.id === cur?.provider);
-  const add = () => {
-    const d = s.agents.find((a) => a.id === s.defaultAgent);
-    const a: Agent = { id: 'agent-' + Math.random().toString(36).slice(2, 6), name: 'New agent', description: '', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', systemPrompt: '', cwd: '', connectors: null, skills: null };
-    setS({ ...s, agents: [...s.agents, a] }); setSel(a.id);
+  const onOpen = () => { setS(base); setSel('w:' + (base.defaultWorkspace || base.workspaces[0]?.id)); };
+  const cw = s.workspaces.find((w) => 'w:' + w.id === sel);
+  const cr = s.roles.find((r) => 'r:' + r.id === sel);
+  const setW = (w: Workspace) => setS({ ...s, workspaces: s.workspaces.map((x) => (x.id === w.id ? w : x)) });
+  const setR = (r: Role) => setS({ ...s, roles: s.roles.map((x) => (x.id === r.id ? r : x)) });
+  const prov = engines.value.find((p) => p.id === cw?.provider);
+  const levels = prov?.thinkingLevels ?? [];
+  const addW = () => {
+    const d = s.workspaces.find((w) => w.id === s.defaultWorkspace) ?? s.workspaces[0];
+    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', strongModel: '', thinking: '', prompt: '', connectors: null, skills: null };
+    setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
-  const del = async () => {
-    if (!cur || cur.id === 'daedalus' || !(await askConfirm(`Delete agent "${cur.name}"? Its existing chats stay, grouped under its name.`, { danger: true }))) return;
-    const agents = s.agents.filter((a) => a.id !== cur.id);
-    setS({ ...s, agents, defaultAgent: s.defaultAgent === cur.id ? 'daedalus' : s.defaultAgent });
-    setSel(s.defaultAgent === cur.id ? 'daedalus' : s.defaultAgent);
+  const addR = () => {
+    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '', strong: false };
+    setS({ ...s, roles: [...s.roles, r] }); setSel('r:' + r.id);
   };
-  const dirty = s.defaultAgent !== base.defaultAgent || !same(s.agents, base.agents);
+  const delW = async () => {
+    if (!cw || s.workspaces.length < 2 || !(await askConfirm(`Delete workspace "${cw.name}"?`, { danger: true }))) return;
+    const workspaces = s.workspaces.filter((w) => w.id !== cw.id);
+    const defaultWorkspace = s.defaultWorkspace === cw.id ? workspaces[0].id : s.defaultWorkspace;
+    setS({ ...s, workspaces, defaultWorkspace }); setSel('w:' + defaultWorkspace);
+  };
+  const delR = async () => {
+    if (!cr || cr.id === 'lead' || !(await askConfirm(`Delete role "${cr.name}"?`, { danger: true }))) return;
+    setS({ ...s, roles: s.roles.filter((r) => r.id !== cr.id) }); setSel('r:lead');
+  };
+  const dirty = s.defaultWorkspace !== base.defaultWorkspace || !same(s.workspaces, base.workspaces) || !same(s.roles, base.roles);
   const save = async (e: Event) => {
     e.preventDefault();
     if (!dirty) return;
     setBusy(true);
     try {
-      // a brand-new agent gets a readable id from its name (suffix keeps it unique); stored agents keep theirs
-      const agents = s.agents.map((a) => ({ ...a, name: a.name.trim() || a.id, model: a.model.trim() }))
-        .map((a) => (base.agents.some((o) => o.id === a.id) || a.id === 'daedalus' ? a : { ...a, id: slug(a.name) + a.id.slice(a.id.lastIndexOf('-')) }));
-      const idMap = Object.fromEntries(s.agents.map((a, i) => [a.id, agents[i].id]));
-      await saveSettings({ ...base, defaultAgent: idMap[s.defaultAgent] ?? s.defaultAgent, agents });
-      setS(settings.value); setSel(idMap[sel] ?? sel);
+      // a brand-new item gets a readable id from its name; stored ids never change
+      const fix = <T extends { id: string; name: string }>(list: T[], old: { id: string }[]) =>
+        list.map((x) => { const name = x.name.trim() || x.id; return { ...x, name, id: old.some((o) => o.id === x.id) ? x.id : slug(name) + '-' + rnd() }; });
+      const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~', model: w.model.trim(), strongModel: w.strongModel.trim() }));
+      const roles = fix(s.roles, base.roles);
+      const idOf = Object.fromEntries([...s.workspaces.map((w, i) => ['w:' + w.id, 'w:' + workspaces[i].id]), ...s.roles.map((r, i) => ['r:' + r.id, 'r:' + roles[i].id])]);
+      const wi = s.workspaces.findIndex((w) => w.id === s.defaultWorkspace);
+      await saveSettings({ roles, workspaces, defaultWorkspace: wi < 0 ? s.defaultWorkspace : workspaces[wi].id });
+      setS(settings.value); setSel(idOf[sel] ?? sel);
     } catch (x) { toastError(x); } finally { setBusy(false); }
   };
-  const wsLabel = (w: string) => w || 'Home directory (~)';
   return (
-    <ListPage id="agent" title="Agents" onOpen={onOpen} sel={sel} setSel={setSel}
-      entries={sortAgents(s.agents, s.defaultAgent).map((a) => ({ key: a.id, title: a.name || a.id, sub: a.description || [engines.value.find((p) => p.id === a.provider)?.label ?? a.provider, a.model].filter(Boolean).join(' · '), badge: a.id === s.defaultAgent ? 'default' : undefined }))}
-      addLabel="New agent" onAdd={add} dirty={dirty} busy={busy} onSave={save} empty="No agents.">
-      {cur && <>
+    <ListPage id="ws" title="Workspaces" onOpen={onOpen} sel={sel} setSel={setSel}
+      entries={[
+        ...s.workspaces.map((w) => ({ key: 'w:' + w.id, title: w.name || w.id, sub: w.path, badge: w.id === s.defaultWorkspace ? 'default' : undefined })),
+        ...s.roles.map((r) => ({ key: 'r:' + r.id, title: r.name || r.id, sub: r.description })),
+      ]}
+      addLabel="New workspace" onAdd={addW} addLabel2="New role" onAdd2={addR}
+      dirty={dirty} busy={busy} onSave={save} empty="Nothing here yet.">
+      {cw && <>
         <div class="phead">
-          <h3 class="ptitle">{cur.name || 'Untitled'}</h3>
-          {cur.id === s.defaultAgent && <span class="chip ok">default</span>}
+          <h3 class="ptitle">{cw.name || 'Untitled'}</h3>
+          {cw.id === s.defaultWorkspace && <span class="chip ok">default</span>}
         </div>
 
         <Sec title="General">
-          <Field id="aname" label="Name">
-            <input id="aname" value={cur.name} autocomplete="off" onInput={(e) => set({ ...cur, name: e.currentTarget.value })} />
+          <Field id="wname" label="Name">
+            <input id="wname" value={cw.name} autocomplete="off" onInput={(e) => setW({ ...cw, name: e.currentTarget.value })} />
           </Field>
-          <Field id="adesc" label="Description">
-            <input id="adesc" value={cur.description} autocomplete="off" maxLength={100} placeholder="[personal] what it does" onInput={(e) => set({ ...cur, description: e.currentTarget.value })} />
+          <Field id="wpath" label="Folder">
+            <input id="wpath" value={cw.path} autocomplete="off" placeholder="~/project" onInput={(e) => setW({ ...cw, path: e.currentTarget.value })} />
           </Field>
-          <Models a={cur} set={set} />
+          <div class="cols run">
+            <div>
+              <label for="wprov">Engine</label>
+              <Select id="wprov" value={cw.provider} onChange={(provider) => setW({ ...cw, provider, model: '', strongModel: '', thinking: '' })}
+                options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
+            </div>
+            <div>
+              <ModelPick key={cw.id + ':model'} id="wmodel" label="Model" provider={cw.provider} value={cw.model} onChange={(model) => setW({ ...cw, model })} />
+            </div>
+            <div>
+              <label for="wthink">Thinking level</label>
+              <Select id="wthink" disabled={!levels.length} value={cw.thinking} onChange={(thinking) => setW({ ...cw, thinking })}
+                options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
+              {!levels.length && <div class="hint">No thinking control on this engine</div>}
+            </div>
+          </div>
+          <div>
+            <ModelPick key={cw.id + ':strong'} id="wstrong" label="Strong model" provider={cw.provider} value={cw.strongModel} onChange={(strongModel) => setW({ ...cw, strongModel })} />
+            <div class="hint">Used by coder and reviewer roles</div>
+          </div>
         </Sec>
 
-        <Sec title="System prompt">
-          <textarea class="mono" aria-label="System prompt" rows={8} value={cur.systemPrompt} placeholder="You are…" onInput={(e) => set({ ...cur, systemPrompt: e.currentTarget.value })} />
-        </Sec>
-
-        <Sec title="Workspace">
-          <Select aria-label="Workspace" value={cur.cwd} onChange={(cwd) => set({ ...cur, cwd })}
-            options={[
-              { value: '', label: `Same as Settings (${wsLabel(s.cwd)})` },
-              { value: '~', label: 'Home directory (~)' },
-              ...s.workspaces.map((w) => ({ value: w, label: w })),
-            ]} />
+        <Sec title="Prompt">
+          <Field id="wprompt" label="Added to every role's prompt here">
+            <textarea id="wprompt" rows={4} value={cw.prompt} onInput={(e) => setW({ ...cw, prompt: e.currentTarget.value })} />
+          </Field>
         </Sec>
 
         <Sec title="Connectors">
-          {prov && !prov.connectors ? <p class="hint">{prov.label} does not support connectors.</p> : <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cur.connectors} set={(v) => set({ ...cur, connectors: v })} />}
+          {prov && !prov.connectors ? <p class="hint">{prov.label} does not support connectors.</p> : <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cw.connectors} set={(v) => setW({ ...cw, connectors: v })} />}
         </Sec>
 
         <Sec title="Skills">
-          <Scope noun="skills" items={skills.value.map((k) => ({ id: k.id, name: k.id, enabled: k.enabled }))} value={cur.skills} set={(v) => set({ ...cur, skills: v })} />
+          <Scope noun="skills" items={skills.value.map((k) => ({ id: k.id, name: k.id, enabled: k.enabled }))} value={cw.skills} set={(v) => setW({ ...cw, skills: v })} />
         </Sec>
 
         <Sec title="Default">
-          <Switch checked={cur.id === s.defaultAgent} onChange={(on) => on && setS({ ...s, defaultAgent: cur.id })} label="Use for new chats" />
+          <Switch checked={cw.id === s.defaultWorkspace} onChange={(on) => on && setS({ ...s, defaultWorkspace: cw.id })} label="Use for new chats" />
         </Sec>
 
         <Sec title="Danger zone" danger>
-          <button class="btn danger" type="button" disabled={cur.id === 'daedalus'} onClick={del}>Delete agent</button>
+          <button class="btn danger" type="button" disabled={s.workspaces.length < 2} onClick={delW}>Delete workspace</button>
+        </Sec>
+      </>}
+      {cr && <>
+        <div class="phead">
+          <h3 class="ptitle">{cr.name || 'Untitled'}</h3>
+        </div>
+
+        <Sec title="General">
+          <Field id="rname" label="Name">
+            <input id="rname" value={cr.name} autocomplete="off" onInput={(e) => setR({ ...cr, name: e.currentTarget.value })} />
+          </Field>
+          <Field id="rdesc" label="Description">
+            <input id="rdesc" value={cr.description} autocomplete="off" maxLength={100} placeholder="what it does, in a few words" onInput={(e) => setR({ ...cr, description: e.currentTarget.value })} />
+          </Field>
+          <Switch checked={cr.strong} onChange={(strong) => setR({ ...cr, strong })} label="Uses the strong model" />
+        </Sec>
+
+        <Sec title="System prompt">
+          <textarea class="mono" aria-label="System prompt" rows={8} value={cr.systemPrompt} placeholder="You are…" onInput={(e) => setR({ ...cr, systemPrompt: e.currentTarget.value })} />
+        </Sec>
+
+        <Sec title="Danger zone" danger>
+          <button class="btn danger" type="button" disabled={cr.id === 'lead'} onClick={delR}>Delete role</button>
         </Sec>
       </>}
     </ListPage>

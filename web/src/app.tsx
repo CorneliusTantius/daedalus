@@ -13,7 +13,7 @@ import {
 } from './state';
 import { toast, toastError } from './toast';
 import { groupOpen } from './groups';
-import { byName, sortAgents } from './order';
+import { byName } from './order';
 import { Toaster } from './toaster';
 import { askConfirm, pendingAsk, type Ask } from './confirm';
 import { Icon } from './icons';
@@ -47,14 +47,22 @@ function Rail() {
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map()); // groups opened or closed by hand (not persisted)
-  const isOpen = (k: string) => groupOpen(toggled, k, settings.value.defaultAgent);
-  const flip = (k: string) => setToggled((m) => new Map(m).set(k, !groupOpen(m, k, settings.value.defaultAgent)));
-  const agents = settings.value.agents;
-  const known = new Set(agents.map((a) => a.id));
-  // One group per agent (with its own "new chat"); chats of a deleted agent stay under its old name.
-  const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = sortAgents(agents, settings.value.defaultAgent).map((a) => ({ key: a.id, id: a.id, name: a.name, list: chats.value.filter((c) => c.agent?.id === a.id) }));
+  const def = settings.value.defaultWorkspace;
+  const isOpen = (k: string) => groupOpen(toggled, k, def);
+  const flip = (k: string) => setToggled((m) => new Map(m).set(k, !groupOpen(m, k, def)));
+  const agentOf = new Map(settings.value.agents.map((a) => [a.id, a]));
+  const wsIds = new Set(settings.value.workspaces.map((w) => w.id));
+  const wsOf = (c: ChatInfo) => agentOf.get(c.agent?.id)?.workspace;
+  // Crew chats (coder, reviewer) are reached from their task card, so they stay out of the list.
+  const crew = (c: ChatInfo) => { const a = agentOf.get(c.agent?.id); return !!a && a.role !== 'lead' && tasks.value.some((t) => t.chats.includes(c.id)); };
+  const shown = chats.value.filter((c) => !crew(c));
+  // One group per workspace (with its own "new chat" for its lead); chats of a deleted workspace or agent stay under their old name.
+  const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = [...settings.value.workspaces]
+    .sort((a, b) => Number(b.id === def) - Number(a.id === def) || byName(a.name || a.id, b.name || b.id))
+    .map((w) => ({ key: w.id, id: `${w.id}-lead`, name: w.name || w.id, list: shown.filter((c) => wsOf(c) === w.id) }));
   const orphanName = (c: ChatInfo) => c.agent?.name || 'Other';
-  for (const c of chats.value.filter((c) => !known.has(c.agent?.id)).sort((a, b) => byName(orphanName(a), orphanName(b)))) {
+  const orphan = (c: ChatInfo) => { const w = wsOf(c); return !w || !wsIds.has(w); };
+  for (const c of shown.filter(orphan).sort((a, b) => byName(orphanName(a), orphanName(b)))) {
     const name = orphanName(c);
     const g = groups.find((x) => !x.id && x.name === name);
     if (g) g.list.push(c); else groups.push({ key: 'x:' + name, name, list: [c] });
@@ -112,34 +120,23 @@ function Sidebar() {
 
 function SettingsModal() {
   const ref = useRef<HTMLDialogElement>(null);
-  const [s, setS] = useState(settings.value);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState(false);
-  const [ws, setWs] = useState('');
-  const tab = settingsTab.value;
+  const tab = settingsTab.value || (engines.value[0] ? 'p:' + engines.value[0].id : '');
   useEffect(() => {
     const d = ref.current!;
     if (modalOpen.value && !d.open) {
-      const cur = settings.value;
-      setS(cur);
       setDrafts(Object.fromEntries(engines.value.map((p) => [p.id, toDraft(p)])));
       d.showModal();
     }
     if (!modalOpen.value && d.open) d.close();
   }, [modalOpen.value]);
 
-  const addWs = () => {
-    const w = ws.trim().replace(/(.)\/+$/, '$1');
-    if (w && !s.workspaces.includes(w)) setS({ ...s, workspaces: [...s.workspaces, w], cwd: w });
-    setWs('');
-  };
-  const base = settings.value;
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   const pid = tab.startsWith('p:') ? tab.slice(2) : '';
   const prov = engines.value.find((p) => p.id === pid);
-  // Save scope is the current tab: workspaces or one engine.
-  const dirty = tab === 'workspaces' ? s.cwd !== base.cwd || !same(s.workspaces, base.workspaces)
-    : !!prov && !!drafts[prov.id] && !same(toDraft(prov), drafts[prov.id]);
+  // Save scope is the current tab: one engine.
+  const dirty = !!prov && !!drafts[prov.id] && !same(toDraft(prov), drafts[prov.id]);
   const save = async (e: Event) => {
     e.preventDefault();
     if (!dirty) return;
@@ -151,15 +148,11 @@ function SettingsModal() {
         await reloadEngines();
         const fresh = engines.value.find((p) => p.id === prov.id);
         if (fresh) setDrafts({ ...drafts, [prov.id]: toDraft(fresh) });
-      } else if (tab === 'workspaces') {
-        await saveSettings({ ...base, cwd: s.cwd, workspaces: s.workspaces });
-        setS({ ...s, cwd: settings.value.cwd, workspaces: settings.value.workspaces });
       }
     } catch (x) { toastError(x); } finally { setBusy(false); }
   };
-  const tabs: [string, string, string][] = [['General', 'workspaces', 'Workspaces'],
-    ...engines.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label])];
-  const groups = ['General', 'Engines'];
+  const tabs: [string, string, string][] = engines.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label]);
+  const groups = ['Engines'];
   const onKey = (e: KeyboardEvent) => {
     const k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
     if (!k) return;
@@ -177,34 +170,13 @@ function SettingsModal() {
           <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
             {groups.map((g) => <>
               <div class="grp" aria-hidden="true">{g}</div>
-              {tabs.filter((t) => t[0] === g && (g !== 'Engines' || true)).map(([, id, label]) => (
+              {tabs.filter((t) => t[0] === g).map(([, id, label]) => (
                 <button type="button" role="tab" id={'tab-' + id} aria-selected={tab === id} aria-controls="panel" tabIndex={tab === id ? 0 : -1}
                   class={tab === id ? 'tab on' : 'tab'} onClick={() => (settingsTab.value = id)}>{label}</button>
               ))}
             </>)}
           </div>
           <div class="panel" role="tabpanel" id="panel" aria-labelledby={'tab-' + tab} tabIndex={0}>
-            {tab === 'workspaces' && <>
-              <h3 class="ptitle">Workspaces</h3>
-              <ul class="ws" role="radiogroup" aria-label="Workspace for new chats">
-                {['', ...s.workspaces].map((w) => (
-                  <li>
-                    <label class="wsitem">
-                      <input type="radio" name="ws" checked={s.cwd === w} onChange={() => setS({ ...s, cwd: w })} />
-                      <span class="t" title={w}>{w || 'Home directory (~)'}</span>
-                    </label>
-                    {w && <button class="ico" type="button" aria-label={`Remove ${w}`}
-                      onClick={() => setS({ ...s, workspaces: s.workspaces.filter((x) => x !== w), cwd: s.cwd === w ? '' : s.cwd })}><Icon n="x" /></button>}
-                  </li>
-                ))}
-              </ul>
-              <div class="inline">
-                <input aria-label="Add workspace path" value={ws} autocomplete="off" placeholder="/path/to/project or ~/project"
-                  onInput={(e) => setWs(e.currentTarget.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addWs(); } }} />
-                <button class="btn" type="button" disabled={!ws.trim()} onClick={addWs}>Add</button>
-              </div>
-            </>}
             {prov && drafts[prov.id] && <EnginePane p={prov} d={drafts[prov.id]}
               setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
           </div>

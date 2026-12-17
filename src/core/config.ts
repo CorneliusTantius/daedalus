@@ -11,17 +11,22 @@ export const ENDPOINT_APIS = ["openai-completions", "openai-responses", "anthrop
 export interface Endpoint { name: string; baseUrl: string; apiKey: string; api?: string; headers?: Record<string, string>; models?: string[] }
 // keys (pi): API key per built-in pi provider id, e.g. {"openai": "sk-..."}.
 export interface EngineConfig { env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
-// thinking "" = provider default; systemPrompt "" = none; cwd "" = the global workspace, "~" = home, else one of `workspaces`;
-// connectors / skills: ids this agent may use, null = every enabled one.
-export interface Agent { id: string; name: string; description: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+// A workspace is where work happens: a folder, the engine and models used there, which connectors and skills are allowed,
+// and its own memory (data/memory/<id>.md). A role is who does the work (lead, coder, reviewer): its prompt, shared by every workspace.
+// An agent is a role in a workspace, worked out when the config is loaded (id "<workspace>-<role>"); it is never stored.
+// path: "~" = home, else a directory. strong roles use strongModel (falling back to model). thinking "" = engine default.
+// connectors / skills: ids allowed in this workspace, null = every enabled one. prompt: extra text added to every role's prompt here.
+export interface Workspace { id: string; name: string; path: string; provider: string; model: string; strongModel: string; thinking: string; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Role { id: string; name: string; description: string; systemPrompt: string; strong: boolean }
+export interface Agent { id: string; name: string; description: string; workspace: string; role: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 // An MCP server the agents can use. stdio = local command (command/args/env); http = remote server (url/headers). Unused fields stay empty.
 export interface Connector { id: string; name: string; enabled: boolean; type: "stdio" | "http"; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
-export const DEFAULT_AGENT = "daedalus"; // built-in agent: always present, can be edited but not deleted
+export const LEAD = "lead"; // built-in role: always present, can be edited but not deleted; the agent you talk to
 export interface Config {
-  agents: Agent[];
-  defaultAgent: string; // agent id used for new chats
-  cwd: string;          // selected workspace for new chats; "" = the server's own cwd
-  workspaces: string[]; // directories the agent may be pointed at
+  roles: Role[];
+  workspaces: Workspace[];
+  defaultWorkspace: string;
+  agents: Agent[]; // derived: every role in every workspace
   port: number;
   host: string;
   apiKeys: Record<string, string>; // keyed by provider id
@@ -47,27 +52,40 @@ How to reply: the chat renders Markdown.
 - Explain everything the way you would to a 15-year-old: plain words, no unexplained jargon, a quick everyday comparison when an idea is tricky.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
-const defaults: Config = { agents: [], defaultAgent: DEFAULT_AGENT, cwd: "", workspaces: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
+const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, strong: false };
+const HOME: Workspace = { id: "home", name: "Home", path: "~", provider: "claude", model: "", strongModel: "", thinking: "", prompt: "", connectors: null, skills: null };
+const defaults: Config = { roles: [], workspaces: [], defaultWorkspace: "", agents: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
 const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
+
+// agents are worked out on load, so they are not written back
+const put = (c: object) => { const { agents: _derived, ...rest } = c as Config; writeFileSync(file(), JSON.stringify(rest, null, 2)); };
+
+export const agentId = (workspace: string, role: string) => `${workspace}-${role}`;
+const derive = (roles: Role[], workspaces: Workspace[]): Agent[] => workspaces.flatMap((w) => roles.map((r): Agent => ({
+  id: agentId(w.id, r.id), name: r.name, description: r.description, workspace: w.id, role: r.id, provider: w.provider,
+  model: (r.strong && w.strongModel) || w.model, thinking: w.thinking, systemPrompt: [r.systemPrompt, w.prompt].filter(Boolean).join("\n\n"),
+  cwd: w.path, connectors: w.connectors, skills: w.skills,
+})));
 
 export const loadConfig = (): Config => {
   let raw: Record<string, unknown> = {};
   try { raw = JSON.parse(readFileSync(file(), "utf8")); } catch { /* no config yet */ }
-  const c: Config & { provider?: unknown; model?: unknown } = { ...defaults, ...raw };
-  // Migration: older configs had a single provider/model; that becomes the built-in agent.
-  if (!c.agents.some((a) => a.id === DEFAULT_AGENT))
-    c.agents = [{ id: DEFAULT_AGENT, name: "Daedalus", description: "", provider: typeof c.provider === "string" ? c.provider : "claude", model: typeof c.model === "string" ? c.model : "", thinking: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, cwd: "", connectors: null, skills: null }, ...c.agents];
-  if (!c.agents.some((a) => a.id === c.defaultAgent)) c.defaultAgent = DEFAULT_AGENT;
-  c.agents = c.agents.map((a) => ({ ...a, description: a.description ?? "", systemPrompt: a.systemPrompt ?? (a.id === DEFAULT_AGENT ? DEFAULT_SYSTEM_PROMPT : ""), cwd: a.cwd ?? "", connectors: a.connectors ?? null, skills: a.skills ?? null }));
-  delete c.provider; delete c.model;
+  const c: Config = { ...defaults, ...raw };
+  if (!c.roles.some((r) => r.id === LEAD)) c.roles = [LEAD_ROLE, ...c.roles];
+  if (!c.workspaces.length) c.workspaces = [HOME];
+  if (!c.workspaces.some((w) => w.id === c.defaultWorkspace)) c.defaultWorkspace = c.workspaces[0].id;
+  c.agents = derive(c.roles, c.workspaces);
   return c;
 };
+
+/** The agent for new chats: the lead of the default workspace. */
+export const defaultAgent = (c = loadConfig()) => agentId(c.defaultWorkspace, LEAD);
 
 export const setApiKey = (id: string, key: string) => {
   const c = loadConfig();
   const keys = { ...c.apiKeys };
   if (key) keys[id] = key; else delete keys[id];
-  writeFileSync(file(), JSON.stringify({ ...c, apiKeys: keys }, null, 2));
+  put({ ...c, apiKeys: keys });
   return !!key;
 };
 
@@ -76,46 +94,42 @@ export const getEngineEnv = (id: string) => getEngineConfig(id).env ?? {};
 
 export const getApiKey = (providerId: string) => loadConfig().apiKeys[providerId];
 
-// UI-editable subset; never exposes apiKeys.
-export const loadSettings = () => { const { cwd, workspaces, defaultAgent, agents } = loadConfig(); return { cwd, workspaces, defaultAgent, agents }; };
+// UI-editable subset; never exposes apiKeys. agents is derived and read-only.
+export const loadSettings = () => { const c = loadConfig(); return { roles: c.roles, workspaces: c.workspaces, defaultWorkspace: c.defaultWorkspace, defaultAgent: defaultAgent(c), agents: c.agents }; };
 
-const expand = (p: string) => { p = p.trim(); return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p; };
-const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+export const expandPath = (p: string) => { p = p.trim(); return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p; };
+const isDir = (p: string) => { try { return statSync(expandPath(p)).isDirectory(); } catch { return false; } };
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 // Structural validation only; the server checks providers/thinking levels against the registry first.
-export const saveSettings = (s: Partial<Config>) => {
+export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "defaultWorkspace">>) => {
   const next = loadConfig();
-  if (typeof s.cwd === "string") next.cwd = s.cwd;
-  if (Array.isArray(s.workspaces)) {
-    const dirs = s.workspaces.filter((w): w is string => typeof w === "string").map(expand).filter(Boolean);
-    for (const d of dirs) if (!isDir(d)) throw new Error(`not a directory: ${d}`);
-    next.workspaces = [...new Set(dirs)];
-  }
-  next.cwd = expand(next.cwd);
-  if (next.cwd && !next.workspaces.includes(next.cwd)) next.workspaces.push(next.cwd);
-  if (Array.isArray(s.agents)) {
-    const seen = new Set<string>();
-    for (const a of s.agents) {
-      if (!a || typeof a.id !== "string" || !ID.test(a.id) || seen.has(a.id)) throw new Error(`bad agent id: ${a?.id}`);
-      if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 60) throw new Error("agent name required (max 60 chars)");
-      if (typeof a.provider !== "string" || typeof a.model !== "string" || typeof a.thinking !== "string" || typeof a.systemPrompt !== "string") throw new Error(`bad agent: ${a.id}`);
-      seen.add(a.id);
-    }
-    if (!seen.has(DEFAULT_AGENT)) throw new Error(`the built-in "${DEFAULT_AGENT}" agent cannot be removed`);
-    const ids = (v: unknown, what: string) => { if (v == null) return null; if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Error(`bad ${what}`); return v as string[]; };
-    next.agents = s.agents.map(({ id, name, description, provider, model, thinking, systemPrompt, cwd, connectors, skills }) => {
-      if (cwd && cwd !== "~" && !next.workspaces.includes(cwd)) throw new Error(`agent ${id}: workspace is not in the Workspaces list`);
-      return { id, name: name.trim(), description: String(description ?? "").trim().slice(0, 100), provider, model: model.trim(), thinking, systemPrompt, cwd: cwd ?? "", connectors: ids(connectors, "connectors"), skills: ids(skills, "skills") };
+  const str = (v: unknown, what: string, max = 100_000) => { if (typeof v !== "string" || v.length > max) throw new Error(`bad ${what}`); return v; };
+  const ids = (v: unknown, what: string) => { if (v == null) return null; if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Error(`bad ${what}`); return v as string[]; };
+  const unique = (list: { id: string }[], what: string) => { const seen = new Set<string>(); for (const x of list) { if (typeof x?.id !== "string" || !ID.test(x.id) || seen.has(x.id)) throw new Error(`bad ${what} id: ${x?.id}`); seen.add(x.id); } };
+  if (Array.isArray(s.roles)) {
+    unique(s.roles, "role");
+    if (!s.roles.some((r) => r.id === LEAD)) throw new Error(`the built-in "${LEAD}" role cannot be removed`);
+    next.roles = s.roles.map((r) => {
+      const name = str(r.name, "role name", 60).trim();
+      if (!name) throw new Error("role name required (max 60 chars)");
+      return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt"), strong: r.strong === true };
     });
   }
-  // a removed workspace falls back to the global one for agents that used it
-  next.agents = next.agents.map((a) => (a.cwd && a.cwd !== "~" && !next.workspaces.includes(a.cwd) ? { ...a, cwd: "" } : a));
-  if (typeof s.defaultAgent === "string") next.defaultAgent = s.defaultAgent;
-  if (!next.agents.some((a) => a.id === next.defaultAgent)) next.defaultAgent = DEFAULT_AGENT;
-  writeFileSync(file(), JSON.stringify(next, null, 2));
+  if (Array.isArray(s.workspaces)) {
+    unique(s.workspaces, "workspace");
+    if (!s.workspaces.length) throw new Error("at least one workspace is required");
+    next.workspaces = s.workspaces.map((w) => {
+      const name = str(w.name, "workspace name", 60).trim(), path = str(w.path, "path", 1000).trim();
+      if (!name) throw new Error("workspace name required (max 60 chars)");
+      if (path !== "~" && !isDir(path)) throw new Error(`not a directory: ${path}`);
+      return { id: w.id, name, path: path === "~" ? path : expandPath(path), provider: str(w.provider, "engine"), model: str(w.model ?? "", "model").trim(), strongModel: str(w.strongModel ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), prompt: str(w.prompt ?? "", "workspace prompt"), connectors: ids(w.connectors, "connectors"), skills: ids(w.skills, "skills") };
+    });
+  }
+  if (typeof s.defaultWorkspace === "string") next.defaultWorkspace = s.defaultWorkspace;
+  put(next);
   return loadSettings();
 };
 
@@ -139,7 +153,7 @@ export const setEngineConfig = (id: string, pc: EngineConfig) => {
     // Empty apiKey = keep the stored one (the UI never receives keys back).
     return { name, baseUrl, api, headers: kv(e.headers, /^[A-Za-z0-9-]+$/, "header"), models, apiKey: typeof e.apiKey === "string" && e.apiKey ? e.apiKey : old.find((o) => o.name === name)?.apiKey ?? "" };
   });
-  writeFileSync(file(), JSON.stringify({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], env, endpoints } } }, null, 2));
+  put({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], env, endpoints } } });
 };
 
 // Stores (or clears, with "") the API key of one sub-provider of an engine, e.g. pi's "openai".
@@ -147,7 +161,7 @@ export const setEngineKey = (id: string, sub: string, key: string) => {
   if (!/^[A-Za-z0-9._-]{1,60}$/.test(sub)) throw new Error(`bad provider id: ${sub}`);
   const c = loadConfig(), keys = { ...c.providers[id]?.keys };
   if (key) keys[sub] = key; else delete keys[sub];
-  writeFileSync(file(), JSON.stringify({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], keys } } }, null, 2));
+  put({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], keys } } });
 };
 
 export const loadConnectors = () => loadConfig().connectors;
@@ -178,8 +192,8 @@ export const saveConnectors = (list: unknown): Connector[] => {
     if (type === "http" && !/^https?:\/\/\S+$/.test(url)) throw new Error(`${name}: URL must start with http:// or https://`);
     return { id, name, enabled: !!x.enabled, type, command, args: Array.isArray(x.args) ? x.args.map(String) : [], env: kv(x.env, ENV_KEY, "env var"), url, headers: kv(x.headers, /^[A-Za-z0-9-]+$/, "header") };
   });
-  writeFileSync(file(), JSON.stringify({ ...loadConfig(), connectors: next }, null, 2));
+  put({ ...loadConfig(), connectors: next });
   return next;
 };
 
-export const saveDisabledSkills = (ids: string[]) => writeFileSync(file(), JSON.stringify({ ...loadConfig(), disabledSkills: ids }, null, 2));
+export const saveDisabledSkills = (ids: string[]) => put({ ...loadConfig(), disabledSkills: ids });

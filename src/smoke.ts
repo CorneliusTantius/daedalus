@@ -165,9 +165,9 @@ assert.ok(moved.chat);
 const rc = await waitIdle(moved.chat);
 assert.ok(rc.events[0].text.includes("Ship it") && rc.events[0].text.includes("Review"));
 assert.equal((await call(`/api/tasks/${t3.id}`, "DELETE")).status, 204);
-// old chats follow an agent rename
+// old chats follow a role rename
 const cfg0 = await (await call("/api/settings")).json();
-const renamed = { ...cfg0, agents: cfg0.agents.map((a: { id: string }) => (a.id === agentId ? { ...a, name: "Renamed" } : a)) };
+const renamed = { ...cfg0, roles: cfg0.roles.map((r: { id: string }) => (r.id === "lead" ? { ...r, name: "Renamed" } : r)) };
 assert.equal((await call("/api/settings", "PUT", renamed)).status, 200);
 assert.equal((await (await call("/api/chats")).json()).find((c: { id: string }) => c.id === moved.chat).agent.name, "Renamed");
 assert.equal((await (await call(`/api/chats/${moved.chat}`)).json()).agent.name, "Renamed");
@@ -255,8 +255,9 @@ assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) =>
 rmSync(join(p1.cwd, "web", "wip.txt"));
 assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
 assert.ok(!existsSync(join(p1.cwd, "web")));
+const point = async (dir: string) => { const s = await (await call("/api/settings")).json(); await call("/api/settings", "PUT", { workspaces: s.workspaces.map((w: { id: string }) => (w.id === s.defaultWorkspace ? { ...w, path: dir } : w)) }); };
 // concluding a card whose agent is still running keeps its worktree and says so; once it stops, concluding again removes it
-await call("/api/settings", "PUT", { cwd: ws });
+await point(ws);
 const t5 = await (await call("/api/tasks", "POST", { title: "slow", repos: ["web"] })).json();
 await call(`/api/tasks/${t5.id}/run`, "POST");
 const busy = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "concluded" }, UI)).json();
@@ -278,7 +279,7 @@ sh(ws2, "git init -q --bare -b main .origin && git clone -q .origin web 2>&1");
 sh(web, `${gitUser} && git checkout -qb main && echo base > f && ${commit} && git push -qu origin main`);
 sh(ws2, "git clone -q .origin .other");
 sh(other, `${gitUser} && echo newer > f && ${commit} && git push -q`);
-await call("/api/settings", "PUT", { cwd: ws2 });
+await point(ws2);
 const made = async (title: string) => {
   const t = await (await call("/api/tasks", "POST", { title, repos: ["web"] })).json();
   const r = await (await call(`/api/tasks/${t.id}/run`, "POST")).json();
@@ -312,26 +313,44 @@ assert.ok(heard.length === 1 && heard[0].text.includes('"a": Done') && heard[0].
 await call(`/api/tasks/${k1.id}`, "DELETE");
 await call(`/api/tasks/${k2.id}`, "DELETE");
 
-// an agent's short description is trimmed and kept
-const { agents: was } = await (await call("/api/settings")).json();
-assert.equal((await call("/api/settings", "PUT", { agents: was.map((a: object, i: number) => (i ? a : { ...a, description: "  [personal] helper  " })) })).status, 200);
+// a role's short description is trimmed and kept
+const { roles: was } = await (await call("/api/settings")).json();
+assert.equal((await call("/api/settings", "PUT", { roles: was.map((r: object, i: number) => (i ? r : { ...r, description: "  [personal] helper  " })) })).status, 200);
 assert.equal((await (await call("/api/settings")).json()).agents[0].description, "[personal] helper");
 
 // auto-improve: bad or unchanged suggestions are dropped, the rest apply at once and are logged with what they replaced
-writeFileSync(join(DATA, "memory.md"), "# Memory\n- Likes spaces\n");
+mkdirSync(join(DATA, "memory"), { recursive: true });
+writeFileSync(join(DATA, "memory", "home.md"), "# Memory\n- Likes spaces\n");
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
-const found = parseSuggestions(`Sure: ${reply}`, "c1", "daedalus");
+const found = parseSuggestions(`Sure: ${reply}`, "c1", "home-lead");
 assert.deepEqual(found.map((x) => x.kind), ["memory", "memory", "prompt"]); // built-in skills cannot be overwritten
 assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
-assert.ok(reviewPrompt({ id: "c1", agent: { id: "daedalus", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
-const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "daedalus");
+assert.ok(reviewPrompt({ id: "c1", agent: { id: "home-lead", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
+const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "home-lead");
 applySuggestions([...found, ...asked]);
-assert.equal(readFileSync(join(DATA, "memory.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
-assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, "Be brief.");
+assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
+assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
 applySuggestions([{ ...found[2], before: "something older" }]); // a prompt that changed meanwhile is skipped
-assert.equal((await (await call("/api/settings")).json()).agents[0].systemPrompt, "Be brief.");
+assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
+
+// workspaces: each has its own memory, and a card assigned to a bare role stays in the asker's workspace
+await point("~"); // earlier tests left the default workspace on a deleted folder
+const ws0 = await (await call("/api/settings")).json();
+const work = { ...ws0.workspaces[0], id: "work", name: "Work", connectors: [], skills: ["task-board"] };
+assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review", strong: true }] })).status, 200);
+assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
+assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);
+assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at work\n" })).status, 200);
+assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
+assert.equal((await call("/api/memory?workspace=nope")).status, 404);
+const wsBoss = await (await call("/api/chats", "POST", { agent: "work-lead" })).json();
+const wsCard = await (await call("/api/tasks", "POST", { title: "review it", agent: "reviewer", from: wsBoss.id })).json();
+assert.equal(wsCard.agent, "work-reviewer");
+await call(`/api/tasks/${wsCard.id}`, "DELETE");
+await call(`/api/chats/${wsBoss.id}`, "DELETE");
+assert.equal((await call("/api/settings", "PUT", { workspaces: ws0.workspaces, roles: ws0.roles })).status, 200);
 
 // deleting a connector drops its OAuth entry; the ones that stay keep theirs
 const conn = (cid: string) => ({ id: cid, name: cid, enabled: true, type: "http", url: "https://example.com/mcp" });
@@ -414,7 +433,7 @@ const saw = async () => {
 };
 assert.equal(await saw(), "remember?"); // a new conversation has it in its system prompt
 assert.equal(await saw(), "remember?");
-writeFileSync(join(DATA, "memory.md"), "- likes tea\n");
+writeFileSync(join(DATA, "memory", "home.md"), "- likes tea\n");
 assert.ok((await saw()).includes("- likes tea"));
 assert.equal(await saw(), "remember?");
 // tappable answers: the block leaves the text and each line is one button

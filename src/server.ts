@@ -122,10 +122,11 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       return json(res, 200, { hasKey: setApiKey(prov.id, apiKey.trim()) });
     }
   }
-  if (p === "/api/memory" && m === "GET") return json(res, 200, { text: loadMemory() });
+  const wsOf = () => { const w = url.searchParams.get("workspace") || loadConfig().defaultWorkspace; if (!loadConfig().workspaces.some((x) => x.id === w)) throw new HttpError(404, "unknown workspace"); return w; };
+  if (p === "/api/memory" && m === "GET") return json(res, 200, { text: loadMemory(wsOf()) });
   if (p === "/api/memory" && m === "PUT") {
     const b = await readBody(req);
-    try { return json(res, 200, { text: saveMemory(b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    try { return json(res, 200, { text: saveMemory(wsOf(), b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
   if (p === "/api/tasks" && m === "GET") return json(res, 200, loadTasks());
   if (p === "/api/lanes" && m === "GET") return json(res, 200, loadLanes());
@@ -216,23 +217,13 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     }
     return json(res, 200, next);
   }
-  if (p === "/api/agents" && m === "POST") { // create only: lets an agent add a profile without touching the others
-    const b = await readBody(req), cur = loadSettings();
-    const prov = registry.find((x) => x.id === b.provider);
-    if (!prov) throw new HttpError(400, "unknown engine; GET /api/engines lists them");
-    if (b.thinking && !prov.thinkingLevels?.includes(b.thinking)) throw new HttpError(400, `${prov.label} has no thinking level "${b.thinking}"`);
-    if (cur.agents.some((x) => x.id === b.id)) throw new HttpError(409, `agent "${b.id}" already exists`);
-    const str = (v: unknown) => (typeof v === "string" ? v : "");
-    try { saveSettings({ agents: [...cur.agents, { id: str(b.id), name: str(b.name), description: str(b.description), provider: b.provider, model: str(b.model), thinking: str(b.thinking), systemPrompt: str(b.systemPrompt), cwd: str(b.cwd), connectors: Array.isArray(b.connectors) ? b.connectors : null, skills: Array.isArray(b.skills) ? b.skills : null }] }); } catch (e) { throw new HttpError(400, (e as Error).message); }
-    return json(res, 201, { ok: true, id: b.id });
-  }
   if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());
   if (p === "/api/settings" && m === "PUT") {
     const b = await readBody(req);
-    for (const a of Array.isArray(b.agents) ? b.agents : []) {
-      const prov = registry.find((x) => x.id === a?.provider);
-      if (!prov) throw new HttpError(400, `agent "${a?.name}": unknown engine`);
-      if (a.thinking && !prov.thinkingLevels?.includes(a.thinking)) throw new HttpError(400, `agent "${a.name}": ${prov.label} has no thinking level "${a.thinking}"`);
+    for (const w of Array.isArray(b.workspaces) ? b.workspaces : []) {
+      const prov = registry.find((x) => x.id === w?.provider);
+      if (!prov) throw new HttpError(400, `workspace "${w?.name}": unknown engine`);
+      if (w.thinking && !prov.thinkingLevels?.includes(w.thinking)) throw new HttpError(400, `workspace "${w.name}": ${prov.label} has no thinking level "${w.thinking}"`);
     }
     try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }

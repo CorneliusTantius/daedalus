@@ -5,6 +5,7 @@ import { md } from '../md';
 import { toastError as fail } from '../toast';
 import { askConfirm } from '../confirm';
 import { Select } from '../ui';
+import { agentLabel } from '../label';
 
 const CONCLUDE = 'Approve this card? Its worktrees are removed. Nothing is merged or pushed, and a branch that is not pushed is kept.';
 const asking = (t: Task) => CONCLUDE + (boardSettings.value.deleteChats && t.chats.length ? ` Its ${t.chats.length} chat(s) are deleted too.` : '');
@@ -80,7 +81,7 @@ function Card({ t, edit }: { t: Task; edit: () => void }) {
               {t.error && <span class="cerr" title={t.error}>{t.error}</span>}
               {t.chat && <button type="button" class="clink" onClick={async () => { if (await go('chat')) openChat(t.chat!); }}>Open chat</button>}
             </>}
-          {t.agent && <span class="cagent">{settings.value.agents.find((a) => a.id === t.agent)?.name ?? t.agent}</span>}
+          {t.agent && <span class="cagent">{agentLabel(t.agent)}</span>}
         </div>
       )}
     </div>
@@ -117,7 +118,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   useEffect(() => { getRepos(agent).then(setFound).catch(() => setFound({ root: '', repos: [] })); }, [agent]);
   const [comment, setComment] = useState('');
   const post = () => { const text = comment.trim(); if (!text) return; commentTask(task.id, text).then(() => setComment('')).catch(fail); };
-  const who = (by: string) => (by === 'you' ? 'You' : settings.value.agents.find((a) => a.id === by)?.name ?? 'Agent');
+  const who = (by: string) => (by === 'you' ? 'You' : settings.value.agents.some((a) => a.id === by) ? agentLabel(by) : 'Agent');
   // every run of this card that still exists, oldest first
   const runs = live.chats.flatMap((id) => chats.value.find((c) => c.id === id) ?? []);
   const save = async () => {
@@ -175,7 +176,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
               <h3>Details</h3>
               <label for="tagent">Assignee</label>
               <Select id="tagent" value={agent} onChange={setAgent}
-                options={[{ value: '', label: 'Default agent' }, ...settings.value.agents.map((a) => ({ value: a.id, label: a.name }))]} />
+                options={[{ value: '', label: 'Default agent' }, ...settings.value.agents.map((a) => ({ value: a.id, label: agentLabel(a.id) }))]} />
               {shown.length > 0 && <>
                 <span class="ilabel">Repos</span>
                 {locked

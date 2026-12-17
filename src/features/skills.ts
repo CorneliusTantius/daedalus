@@ -19,23 +19,7 @@ function parse(txt: string) {
 }
 
 // Built-in skills are rewritten on every load so they track the configured port; disable (not delete) to turn one off.
-const builtin = (): Record<string, string> => ({ "create-agent": `---
-name: create-agent
-description: Create a new agent profile (name, engine, model, system prompt) when the user asks for a new agent
----
-
-Create the agent with one HTTP call to this app (all agents run on the same server):
-
-1. List engines and their models: \`curl -s http://127.0.0.1:${loadConfig().port}/api/engines\`
-2. Create it (id = lowercase letters, digits, dashes; thinking may be ""; model "" = the engine's default). Optional: \"cwd\" (a folder from the workspaces list, "~" for home, default "" = the global one), \"connectors\" and \"skills\" (lists of ids the agent may use; leave out for all enabled):
-   \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/agents -H 'content-type: application/json' -d '{"id":"researcher","name":"Researcher","description":"[personal] Researches questions","provider":"claude","model":"","thinking":"","systemPrompt":"..."}'\`
-   Use a file or a heredoc for the JSON if the prompt is long or has quotes.
-3. A 201 reply means it exists. It never overwrites: a taken id returns 409, so pick another. Tell the user the new agent appears under + in the sidebar after they reload the page.
-
-The description is one short line shown in the agent list, "[area] what it does", with the area in brackets (the company or project, else personal).
-Write the systemPrompt as the finished instructions for that agent, from what the user asked for. Do not invent an engine or model; use ones from step 1.
-`,
-"create-routine": `---
+const builtin = (): Record<string, string> => ({ "create-routine": `---
 name: create-routine
 description: Create a routine (a scheduled job that runs an agent with an instruction) when the user asks for something to run repeatedly or at a set time
 ---
@@ -62,7 +46,7 @@ The task board is one list of cards, each in a lane. Use HTTP calls to this app:
 
 - Lanes: todo, ready, progress, review, done, concluded. Never move a card to concluded: only the user approves that, and it deletes the card's worktrees.
 - List cards: \`curl -s http://127.0.0.1:${loadConfig().port}/api/tasks\` (each has id, title, description, lane, agent, repos, chat).
-- Agents you can assign: \`curl -s http://127.0.0.1:${loadConfig().port}/api/settings\` (see "agents"; use the agent "id"). An empty agent means the default agent.
+- Assign a card by role to stay in your own workspace: \"agent\":\"coder\" or \"reviewer\" (the roles are listed under "roles" in \`curl -s http://127.0.0.1:${loadConfig().port}/api/settings\`). A full agent id is "<workspace>-<role>" (see "agents"). An empty agent means the default agent.
 - Create a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks -H 'content-type: application/json' -d '{"title":"Fix login bug","description":"Details...","lane":"ready","agent":"coder","repos":["myrepo"],"from":"'"$DAEDALUS_CHAT"'"}'\` (lane defaults to todo; agent is optional). Always send "from" exactly like that: you are then told in this chat when the cards finish, so do not wait or poll. For code changes always set "repos". Cards run at the same time on separate branches and cannot see each other's unmerged work, so make one card per independent piece; work that builds on other work belongs in the same card. Optional \"repos\": names of git repos inside the agent's workspace folder (for example [\"api\",\"web\"]); the card then works in its own git worktrees on a task branch, so parallel cards never overwrite each other's files, and every lane's agent sees the same branch. You can set repos only until the card has first run.
 - Move, assign or edit a card: \`curl -s -X PATCH http://127.0.0.1:${loadConfig().port}/api/tasks/<id> -H 'content-type: application/json' -d '{"lane":"review","agent":"reviewer"}'\` (any of title, description, lane, agent).
 - Comment on a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks/<id>/comments -H 'content-type: application/json' -d '{"by":"<your agent id>","text":"What I did..."}'\`. Report results, review notes and questions as comments. Do not append them to the description: that is the task itself.

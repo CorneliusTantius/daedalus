@@ -1,6 +1,6 @@
 # Daedalus
 
-A personal agent server with a web chat UI. Agents run on the Claude, Codex, Copilot, OpenCode or pi engine, with skills, connectors (MCP), shared memory, routines (scheduled runs) and a task board.
+A personal agent server with a web chat UI. You talk to one lead agent per workspace (a project folder with its own engine, connectors, skills and memory); it hands work to coder and reviewer agents on a task board. Engines: Claude, Codex, Copilot, OpenCode and pi. Also routines (scheduled runs).
 
 ## Start
 

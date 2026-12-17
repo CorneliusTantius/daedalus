@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Sec } from '../ui';
-import { go, guard, memory, saveMemory } from '../state';
+import { Select, Sec } from '../ui';
+import { go, guard, loadMemory, memory, memoryWs, saveMemory, settings } from '../state';
+import { askConfirm } from '../confirm';
 import { toastError } from '../toast';
 
-// ~/.daedalus/data/memory.md: notes every agent sees; agents can append to it themselves.
+// Each workspace has its own memory notes, which every agent in it sees; agents can append to them themselves.
 export function MemoryPage() {
   const [text, setText] = useState(memory.value);
   const [busy, setBusy] = useState(false);
   const dirty = text !== memory.value;
   guard.dirty = dirty;
   useEffect(() => () => { guard.dirty = false; }, []);
+  const ws = settings.value.workspaces.find((w) => w.id === memoryWs.value);
+  // open the default workspace's memory on first show, or when the one open is gone
+  useEffect(() => {
+    if (ws) return;
+    loadMemory(settings.value.defaultWorkspace).then(() => setText(memory.value), toastError);
+  }, []);
+  const pick = async (id: string) => {
+    if (id === memoryWs.value) return;
+    if (dirty && !(await askConfirm('Discard unsaved changes?'))) return;
+    try { await loadMemory(id); setText(memory.value); } catch (x) { toastError(x); }
+  };
   const save = async (e: Event) => {
     e.preventDefault();
     if (!dirty) return;
@@ -23,7 +35,8 @@ export function MemoryPage() {
         <div class="sbody">
           <div class="panel">
             <div class="pane wide">
-              <Sec title="memory.md">
+              <Select aria-label="Workspace" value={memoryWs.value} options={settings.value.workspaces.map((w) => ({ value: w.id, label: w.name }))} onChange={pick} />
+              <Sec title={ws?.name ?? ''}>
                 <textarea class="mono memory" aria-label="Memory" value={text} onInput={(e) => setText(e.currentTarget.value)} />
               </Sec>
             </div>

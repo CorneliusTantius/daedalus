@@ -2,7 +2,7 @@ import { appendFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { enabledConnectors, loadConfig } from "./config.js";
+import { defaultAgent, enabledConnectors, expandPath, loadConfig } from "./config.js";
 import { withSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
 import { nameChat } from "../features/title.js";
@@ -54,19 +54,19 @@ export const createChat = (o: { provider: string; model: string; thinking?: stri
   return meta.id;
 };
 
-/** The folder an agent's chats start in (its own workspace, else the global one, else home). */
+/** The folder an agent's chats start in: its workspace's folder, else home. */
 export const agentCwd = (agentId?: string) => {
-  const cfg = loadConfig(), a = cfg.agents.find((x) => x.id === (agentId ?? cfg.defaultAgent));
-  return (a ? (a.cwd === "~" ? "" : a.cwd || cfg.cwd) : cfg.cwd) || homedir();
+  const cfg = loadConfig(), a = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
+  return a ? expandPath(a.cwd) : homedir();
 };
 
-/** A fresh chat set up from an agent profile. Throws Error with a user-facing message. */
+/** A fresh chat set up from an agent (a role in a workspace). Throws Error with a user-facing message. */
 export const newAgentChat = (agentId?: string, cwd?: string) => {
-  const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? cfg.defaultAgent));
+  const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
   if (!agent) throw new Error("unknown agent");
-  if (!hasEngine(agent.provider)) throw new Error(`agent "${agent.name}" uses an unknown engine`);
+  if (!hasEngine(agent.provider)) throw new Error(`workspace "${agent.workspace}" uses an unknown engine`);
   const { provider, model, thinking, systemPrompt } = agent;
-  return createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? (agent.cwd === "~" ? "" : agent.cwd || cfg.cwd) });
+  return createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd) });
 };
 
 const titleOf = (c: Chat) => {
@@ -119,17 +119,18 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const p = resolve(c.meta.provider);
   if (!p) return "badprovider";
   const ac = (c.run = new AbortController());
-  const agent = loadConfig().agents.find((a) => a.id === c.meta.agent?.id); // live, so editing an agent's access applies to its existing chats
+  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent?.id); // live, so editing a workspace's access applies to its existing chats
+  const ws = agent?.workspace ?? cfg.defaultWorkspace;
   push(c, { type: "user", text: prompt });
   // a new chat is named from its first message, on the side; task and routine chats already have a name
   // shortcut: engines that cannot run without tools (OpenCode) keep the first line as the name.
   if (!c.title && c.events.length === 1 && p.noTools) void nameChat(p, c.meta.model, prompt)
     .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
     .catch((e) => console.error("naming the chat failed:", e));
-  const memory = memoryUpdate(c.seen, !!c.session);
+  const memory = memoryUpdate(ws, c.seen, !!c.session);
   void (async () => {
     try {
-      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory([withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+      for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
         if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); }
         else push(c, ev);
       }

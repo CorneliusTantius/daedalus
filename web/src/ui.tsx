@@ -85,7 +85,7 @@ export interface Entry { key: string; title: string; sub?: string; on?: boolean;
 // Two-pane screen: list on the left, editor on the right, per-screen Save. Fills the main area; same shell as Settings.
 export function ListPage(p: {
   id: string; title: string; onOpen: () => void;
-  entries: Entry[]; sel: string; setSel: (k: string) => void; addLabel: string; onAdd: () => void;
+  entries: Entry[]; sel: string; setSel: (k: string) => void; addLabel: string; onAdd: () => void; addLabel2?: string; onAdd2?: () => void;
   dirty: boolean; busy: boolean; onSave: (e: Event) => void;
   empty: string; children: ComponentChildren;
 }) {
@@ -108,6 +108,7 @@ export function ListPage(p: {
         <div class="sbody">
           <div class="tabs lister" onKeyDown={onKey}>
             <button class="btn ladd" type="button" onClick={p.onAdd}><Icon n="plus" />{p.addLabel}</button>
+            {p.addLabel2 && p.onAdd2 && <button class="btn ladd" type="button" onClick={p.onAdd2}><Icon n="plus" />{p.addLabel2}</button>}
             <ul aria-label={p.title}>
               {p.entries.map((x) => (
                 <li><button type="button" id={`${p.id}-${x.key}`} class={(x.key === p.sel ? 'tab litem on' : 'tab litem') + (x.on === false ? ' off' : '')} aria-current={x.key === p.sel} onClick={() => p.setSel(x.key)}>
