@@ -80,7 +80,7 @@ export function Select<T extends string>(p: {
   );
 }
 
-export interface Entry { key: string; title: string; sub?: string; on?: boolean; badge?: string }
+export interface Entry { key: string; title: string; sub?: string; on?: boolean; badge?: string; group?: string } // group: a heading shown where it changes
 
 // Two-pane screen: list on the left, editor on the right, per-screen Save. Fills the main area; same shell as Settings.
 export function ListPage(p: {
@@ -110,12 +110,13 @@ export function ListPage(p: {
             <button class="btn ladd" type="button" onClick={p.onAdd}><Icon n="plus" />{p.addLabel}</button>
             {p.addLabel2 && p.onAdd2 && <button class="btn ladd" type="button" onClick={p.onAdd2}><Icon n="plus" />{p.addLabel2}</button>}
             <ul aria-label={p.title}>
-              {p.entries.map((x) => (
+              {p.entries.map((x, i) => <>
+                {x.group && x.group !== p.entries[i - 1]?.group && <li class="grp" aria-hidden="true">{x.group}</li>}
                 <li><button type="button" id={`${p.id}-${x.key}`} class={(x.key === p.sel ? 'tab litem on' : 'tab litem') + (x.on === false ? ' off' : '')} aria-current={x.key === p.sel} onClick={() => p.setSel(x.key)}>
                   <span class="lt">{x.title}{x.badge && <span class="chip ok">{x.badge}</span>}</span>
                   {x.sub && <span class="hint">{x.sub}</span>}
                 </button></li>
-              ))}
+              </>)}
             </ul>
           </div>
           <div class="panel">

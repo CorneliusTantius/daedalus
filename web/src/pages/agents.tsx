@@ -120,8 +120,8 @@ export function AgentsPage() {
   return (
     <ListPage id="ws" title="Workspaces" onOpen={onOpen} sel={sel} setSel={setSel}
       entries={[
-        ...s.workspaces.map((w) => ({ key: 'w:' + w.id, title: w.name || w.id, sub: w.path, badge: w.id === s.defaultWorkspace ? 'default' : undefined })),
-        ...s.roles.map((r) => ({ key: 'r:' + r.id, title: r.name || r.id, sub: r.description })),
+        ...s.workspaces.map((w) => ({ group: 'Workspaces', key: 'w:' + w.id, title: w.name || w.id, sub: w.path, badge: w.id === s.defaultWorkspace ? 'default' : undefined })),
+        ...s.roles.map((r) => ({ group: 'Roles', key: 'r:' + r.id, title: r.name || r.id, sub: r.description })),
       ]}
       addLabel="New workspace" onAdd={addW} addLabel2="New role" onAdd2={addR}
       dirty={dirty} busy={busy} onSave={save} empty="Nothing here yet.">
