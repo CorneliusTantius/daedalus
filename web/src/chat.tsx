@@ -3,6 +3,7 @@ import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go,
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
+import { splitBlocks, type Part } from './blocks';
 import { drawDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
@@ -37,16 +38,32 @@ function addCopy(el: HTMLElement) {
   }
 }
 
+// Markdown with a copy button on code blocks and Mermaid diagrams drawn.
+function Md({ text, drawn }: { text: string; drawn: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const html = md(text);
+  useEffect(() => { addCopy(ref.current!); drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
+  return <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+const MARK: Record<string, string> = { x: 'done', '~': 'doing', ' ': 'todo' };
+
+function Block({ p }: { p: Exclude<Part, { kind: 'md' }> }) {
+  if (p.kind === 'stat') return <div class="blk-stats">{p.lines.map((l) => { const [k, ...v] = l.split(':'); return <div class="hud"><b>{v.join(':').trim()}</b><span>{k.trim()}</span></div>; })}</div>;
+  if (p.kind === 'alert') return <div class={'blk-alert ' + (p.tone || 'warn')} role="note">{p.lines.join(' ')}</div>;
+  const rows = p.lines.map((l) => { const m = l.match(/^[-*]?\s*\[([x~ ])\]\s*(.*)$/i); return { s: MARK[m?.[1].toLowerCase() ?? ' '], t: m ? m[2] : l }; });
+  const done = rows.filter((r) => r.s === 'done').length;
+  return <div class="blk-steps"><div class="bar" aria-label={`${done} of ${rows.length} done`}><i style={{ width: `${(done / rows.length) * 100}%` }} /></div>
+    <ol>{rows.map((r) => <li class={r.s}><span aria-hidden="true" />{r.t}</li>)}</ol></div>;
+}
+
 // Choices can be tapped until the user has answered.
 function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
   const { body, choices } = splitChoices(text);
-  const html = md(body);
-  useEffect(() => { addCopy(ref.current!); drawDiagrams(ref.current!).then(drawn).catch(() => {}); }, [html]);
   return (
     <div class={choices.length ? 'msg bot decision' : 'msg bot'}>
       {choices.length > 0 && <span class="tag">// Decision</span>}
-      <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
+      {splitBlocks(body).map((p) => p.kind === 'md' ? <Md text={p.text} drawn={drawn} /> : <Block p={p} />)}
       {choices.length > 0 && <div class="choices">
         {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}
       </div>}

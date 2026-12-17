@@ -166,3 +166,20 @@ dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;borde
 /* A reply that asks for a decision stands out as a card: accent edge, the tag, the choices as its actions. */
 .msg.bot.decision{border-left:2px solid var(--acc);padding-left:.9rem;box-shadow:var(--glow)}
 .msg.bot.decision>.tag{display:block;margin-bottom:.3rem}
+
+/* Visual blocks in replies */
+.blk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem;margin:.6rem 0}
+.blk-stats>div{display:flex;flex-direction:column;gap:.2rem;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--line)}
+.blk-stats b{font:600 1.35rem/1 var(--mono);letter-spacing:-.04em}
+.blk-stats span{font:500 .64rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.blk-alert{margin:.6rem 0;padding:.6rem .8rem;border-left:2px solid var(--warn);background:var(--surface)}
+.blk-alert.err{border-color:var(--err)}.blk-alert.ok{border-color:var(--acc)}
+.blk-steps{margin:.6rem 0}
+.blk-steps .bar{height:3px;background:var(--line);margin-bottom:.5rem}
+.blk-steps .bar i{display:block;height:100%;background:var(--acc)}
+.blk-steps ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.3rem}
+.blk-steps li{display:flex;align-items:center;gap:.5rem}
+.blk-steps li span{flex:none;width:.7rem;height:.7rem;border:1.5px solid var(--mute);border-radius:50%}
+.blk-steps li.done span{background:var(--acc);border-color:var(--acc)}
+.blk-steps li.done{color:var(--mute)}
+.blk-steps li.doing span{border-color:var(--acc);box-shadow:var(--glow)}

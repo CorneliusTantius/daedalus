@@ -18,6 +18,7 @@ import { applySuggestions, parseSuggestions, reviewPrompt } from "./features/imp
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
+import { splitBlocks } from "../web/src/blocks.js";
 import { groupOpen } from "../web/src/groups.js";
 import { sortAgents } from "../web/src/order.js";
 import type { Engine } from "./engines/types.js";
@@ -429,6 +430,7 @@ assert.equal(await saw(), "remember?");
 // tappable answers: the block leaves the text and each line is one button
 assert.deepEqual(splitChoices("Which?\n```choices\n- Yes\n2. Not now\n\n```\n"), { body: "Which?\n\n", choices: ["Yes", "Not now"] });
 assert.deepEqual(splitChoices("```choices\nstill typing").choices, []);
+assert.deepEqual(splitBlocks("a\n```stat\nOpen: 3\n```\nb").map((p) => p.kind), ["md", "stat", "md"]);
 const long = "```choices\n" + "x".repeat(201) + "\n```";
 assert.deepEqual(splitChoices(long), { body: long, choices: [] });
 // agent lists: default first, then by display name (id when unnamed), ignoring case; the stored array is untouched
