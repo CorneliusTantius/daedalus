@@ -73,14 +73,13 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const [description, setDescription] = useState(task.description);
   const [writing, setWriting] = useState(false); // description shows as text until clicked
   const descRef = useRef<HTMLTextAreaElement>(null);
-  const [lane, setLane] = useState<Lane>(task.lane);
   const [agent, setAgent] = useState(task.agent);
   const [repos, setRepos] = useState(task.repos);
   const [found, setFound] = useState<{ root: string; repos: string[] }>({ root: '', repos: [] });
   const locked = !!task.workdir; // worktrees exist, so the repos can't change any more
   const live = tasks.value.find((t) => t.id === task.id) ?? task; // run state keeps up while the card is open
   const running = !!live.chat && !!chats.value.find((c) => c.id === live.chat)?.running;
-  const dirty = title !== task.title || description !== task.description || lane !== task.lane || agent !== task.agent
+  const dirty = title !== task.title || description !== task.description || agent !== task.agent
     || repos.length !== task.repos.length || repos.some((r) => !task.repos.includes(r));
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => descRef.current?.focus(), [writing]);
@@ -92,8 +91,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const runs = live.chats.flatMap((id) => chats.value.find((c) => c.id === id) ?? []);
   const save = async () => {
     if (!title.trim()) return;
-    if (lane === 'done' && task.lane !== 'done' && !(await askConfirm(APPROVE))) return;
-    updateTask(task.id, { title: title.trim(), description, lane, agent, ...(locked ? {} : { repos: repos.filter((r) => found.repos.includes(r)) }) }).catch(fail);
+    updateTask(task.id, { title: title.trim(), description, agent, ...(locked ? {} : { repos: repos.filter((r) => found.repos.includes(r)) }) }).catch(fail);
     close();
   };
   const remove = async () => { if (!(await askConfirm('Delete this card?', { danger: true }))) return; removeTask(task.id).catch(fail); close(); };
@@ -136,8 +134,7 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
             {comment.trim() && <div class="inline"><button class="btn" type="button" onClick={post}>Comment</button></div>}
           </div>
           <div class="iside">
-            <Select class={'istatus ' + lane} aria-label="Status" value={lane} onChange={setLane}
-              options={LANES.map(([value, label]) => ({ value, label }))} />
+            <span class="chip">{LANES.find(([l]) => l === task.lane)![1]}</span>
             {running && <span class="work"><i />Agent working</span>}
             {live.error && <div class="iflag err">{live.error}</div>}
             {live.warn && <div class="iflag">{live.warn}</div>}
