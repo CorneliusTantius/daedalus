@@ -13,7 +13,7 @@ import { getAccount } from "../accounts/registry.js";
 import type { AgentEvent, Account } from "../accounts/types.js";
 
 // model: a model reference ("<account>:<model id>")
-export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
+export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number };
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
@@ -48,7 +48,7 @@ const load = (id: string): Chat | undefined => {
   return chat;
 };
 
-export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string }) => {
+export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string }) => {
   const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now() };
   writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
   cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
@@ -78,7 +78,7 @@ const titleOf = (c: Chat) => {
 
 /** The chat's agent under its current name; a deleted agent keeps the name the chat was created with. */
 const agentOf = (m: Meta, agents = loadConfig().agents) => {
-  const a = m.agent ?? { id: "", name: "" };
+  const a = m.agent;
   return { id: a.id, name: agents.find((x) => x.id === a.id)?.name ?? a.name };
 };
 
@@ -128,7 +128,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const { account, model } = splitRef(c.meta.model), p = resolve(account);
   if (!p) return "badaccount";
   const ac = (c.run = new AbortController());
-  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent?.id); // live, so editing a workspace's access applies to its existing chats
+  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent.id); // live, so editing a workspace's access applies to its existing chats
   const ws = agent?.workspace ?? cfg.defaultWorkspace;
   push(c, { type: "user", text: prompt });
   // a new chat is named from its first message, on the side; task and routine chats already have a name
