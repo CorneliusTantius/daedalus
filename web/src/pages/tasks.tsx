@@ -21,7 +21,7 @@ export function Deck({ cards, open }: { cards: Task[]; open: (t: Task) => void }
   return (
     <section class="deck" onKeyDown={(e) => { if (e.target instanceof HTMLInputElement) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); }}>
       <h3 class="tag home-sec">Needs you</h3>
-      <div class="deck-card hud">
+      <div class="deck-card hud" key={t.id}>
         <div class="home-line"><button type="button" class="t deck-title" onClick={() => open(t)}>{t.title}</button><span class="hint">{agentLabel(t.agent)}</span></div>
         <p class={t.error ? 'deck-body err' : 'deck-body'}>{t.error ?? c?.text ?? 'Waiting for you.'}</p>
         <form class="deck-reply" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) act(async () => { await commentTask(t.id, v); await updateTask(t.id, { lane: 'working' }); }); }}>

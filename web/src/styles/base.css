@@ -118,3 +118,19 @@ h1,h2,h3{letter-spacing:-.03em}
 .chip{border-radius:4px}
 .diagram p{margin:0}
 .diagram .nodeLabel,.diagram .edgeLabel{font-family:system-ui,sans-serif}
+
+/* Motion: short, ease-out, and off for anyone who asks for less */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.97) translateY(6px)}}
+.page,.home-wrap{animation:rise .28s cubic-bezier(.2,.7,.2,1)}
+.log>*{animation:rise .3s cubic-bezier(.2,.7,.2,1) backwards}
+.deck-card,.trow,.home-row{animation:rise .24s cubic-bezier(.2,.7,.2,1) backwards}
+dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.2,1)}
+dialog[open]::backdrop{animation:fade .2s}
+.toast{animation:rise .22s cubic-bezier(.2,.7,.2,1)}
+.tools[open]>:not(summary){animation:fade .2s}
+.side li,.btn,.rbtn,.home-row,.trow,.choices .btn,.cbox{transition:background .15s,border-color .15s,color .15s,transform .15s,box-shadow .2s}
+.choices .btn:hover:not(:disabled){transform:translateY(-1px)}
+.blk-steps .bar i{transition:width .5s cubic-bezier(.2,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
