@@ -61,8 +61,7 @@ function Block({ p }: { p: Exclude<Part, { kind: 'md' }> }) {
 function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => void }) {
   const { body, choices } = splitChoices(text);
   return (
-    <div class={choices.length ? 'msg bot decision' : 'msg bot'}>
-      {choices.length > 0 && <span class="tag">Decision</span>}
+    <div class="msg bot">
       {splitBlocks(body).map((p) => p.kind === 'md' ? <Md text={p.text} drawn={drawn} /> : <Block p={p} />)}
       {choices.length > 0 && <div class="choices">
         {choices.map((c) => <button class="btn" type="button" disabled={!open} onClick={() => send(c)}>{c}</button>)}
@@ -172,7 +171,7 @@ function Log() {
           }
           return (
             <details class="tools">
-              <summary><Icon n="chevron" /><Icon n="terminal" />{g.filter((i) => i.kind === 'tool').length} tool {g.filter((i) => i.kind === 'tool').length === 1 ? 'call' : 'calls'}<span class="cmd">{g.findLast((i) => i.kind === 'tool')!.text.replace(/^[^:]*: /, '').split('\n')[0]}</span></summary>
+              <summary><Icon n="chevron" />{g.filter((i) => i.kind === 'tool').length} tool {g.filter((i) => i.kind === 'tool').length === 1 ? 'call' : 'calls'}<span class="cmd">{g.findLast((i) => i.kind === 'tool')!.text.replace(/^[^:]*: /, '').split('\n')[0]}</span></summary>
               {g.map((i) => {
                 if (i.kind === 'bot') return <div class="step md" dangerouslySetInnerHTML={{ __html: md(i.text) }} />;
                 const k = i.text.indexOf(': '), name = k < 0 ? i.text : i.text.slice(0, k), cmd = k < 0 ? '' : i.text.slice(k + 2);

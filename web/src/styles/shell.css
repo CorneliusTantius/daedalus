@@ -76,10 +76,10 @@ kbd{padding:0 .35rem;border:1px solid var(--line2);border-radius:5px;font:500 .6
 @media(hover:none){.copy{opacity:1}}
 .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
 .choices .btn{height:auto;min-height:var(--ctl);white-space:normal;text-align:left}
-.choices .btn:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
+.choices .btn:hover:not(:disabled){border-color:var(--fg2)}
 .lognote{align-self:center;font:500 .68rem var(--mono);color:var(--mute)}
 .callout{padding:.65rem .9rem;border:1px solid color-mix(in srgb,var(--err) 45%,transparent);border-left-width:2px;border-radius:var(--r);background:color-mix(in srgb,var(--err) 7%,transparent);color:var(--err);overflow-wrap:anywhere;font-size:.88rem}
-.tools{margin-top:-.5rem;font:500 .72rem var(--mono);color:var(--mute)}
+.tools{margin-top:-.5rem;font:400 .8rem var(--sans);color:var(--mute)}
 summary{list-style:none;cursor:pointer}
 summary::-webkit-details-marker{display:none}
 .tools>summary{display:flex;align-items:center;gap:.45rem;min-width:0;padding:.2rem .25rem;border-radius:var(--r)}
@@ -87,14 +87,14 @@ summary::-webkit-details-marker{display:none}
 .tools>summary .icon{width:.85rem;height:.85rem}
 .tools>summary .icon:first-child{transition:transform .15s}
 .tools[open]>summary .icon:first-child{transform:rotate(90deg)}
-.tools>summary .cmd{margin-left:.35rem;opacity:.6}
+.tools>summary .cmd{display:none}
 .tools[open]>summary .cmd{display:none}
 .step{margin:.3rem 0 0 .6rem;padding-left:.75rem;border-left:1px solid var(--line2);color:var(--fg2);font:400 .82rem/1.55 var(--sans)}
 .step>:first-child{margin-top:0}.step>:last-child{margin-bottom:0}
 .tool{margin:.3rem 0 0 .6rem;padding-left:.75rem;border-left:1px solid var(--line2)}
 .tool>summary{display:flex;align-items:center;gap:.6rem;min-width:0;padding:.25rem .55rem;border-radius:var(--r)}
 .tool>summary:hover{background:var(--surface2);color:var(--fg)}
-.tool b{flex:none;color:var(--acc);font-weight:500}
+.tool b{flex:none;color:var(--fg2);font-weight:500}
 .cmd{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool pre{margin:.25rem 0 .25rem .55rem;padding:.65rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg2);font:inherit}
 .typing{display:flex;gap:5px;padding:.35rem .25rem}
@@ -164,8 +164,6 @@ main{grid-row:1}
 dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;border:0;box-shadow:none;outline:none}
 
 /* A reply that asks for a decision stands out as a card: accent edge, the tag, the choices as its actions. */
-.msg.bot.decision{border-left:2px solid var(--line2);padding-left:.9rem}
-.msg.bot.decision>.tag{display:block;margin-bottom:.3rem}
 
 /* Visual blocks in replies */
 .blk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem;margin:.6rem 0}

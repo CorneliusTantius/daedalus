@@ -81,7 +81,7 @@ dialog.confirm .btn{min-width:5rem}
 .md ul,.md ol{padding-left:1.3rem}
 .md li::marker{color:var(--mute)}
 .md h1,.md h2,.md h3{margin:1.2em 0 .4em;font-size:1.05rem}
-.md code{font:.86em var(--mono);color:var(--acc);background:var(--surface2);padding:.12em .35em;border-radius:5px}
+.md code{font:.86em var(--mono);color:var(--fg);background:var(--surface2);padding:.12em .35em;border-radius:5px}
 .md pre{position:relative;padding:.8rem 1rem;overflow-x:auto;white-space:pre;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 .md pre code{padding:0;background:none;color:var(--fg2);font-size:.82rem}
 .md blockquote{margin-left:0;padding-left:.85rem;border-left:2px solid var(--acc);color:var(--fg2)}
