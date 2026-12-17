@@ -56,7 +56,7 @@ main.chat{position:relative}
 .chead h1{margin:0;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .csub{display:flex;gap:.6rem;overflow:hidden;white-space:nowrap;font:500 .68rem var(--mono);color:var(--mute)}
 .csub b{color:var(--acc);font-weight:500}
-.chead{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(6px)}
+.chead{border-bottom:1px solid var(--line);background:var(--bg)}
 .status{font:500 .68rem var(--mono);color:var(--warn)}
 .status.disconnected{color:var(--err)}
 .jump{display:flex;align-items:center;gap:.5rem;height:2rem;padding:0 .4rem;background:none;border:0;border-radius:var(--r);color:var(--mute);font-size:.8rem;cursor:pointer;transition:color .15s}

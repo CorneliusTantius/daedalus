@@ -30,10 +30,12 @@ const readBody = async (req: IncomingMessage) => {
   try { return JSON.parse(s || "{}"); } catch { throw new HttpError(400, "invalid json"); }
 };
 // Text over a few KB is gzipped when the browser accepts it; the page and the API are mostly text, and Tailscale does not compress.
-const gz = (res: ServerResponse, status: number, type: string, data: Buffer | string, headers: Record<string, string> = {}) => {
+const packed = new Map<string, Buffer>(); // hashed build files never change, so they are gzipped once
+const gz = (res: ServerResponse, status: number, type: string, data: Buffer | string, headers: Record<string, string> = {}, key?: string) => {
   const buf = Buffer.from(data);
   const ok = buf.length > 1024 && /gzip/.test(String(res.req?.headers["accept-encoding"] ?? ""));
-  res.writeHead(status, { "content-type": type, ...(ok ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}), ...headers }).end(ok ? gzipSync(buf) : buf);
+  const out = !ok ? buf : key ? (packed.get(key) ?? packed.set(key, gzipSync(buf)).get(key)!) : gzipSync(buf);
+  res.writeHead(status, { "content-type": type, ...(ok ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}), ...headers }).end(out);
 };
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
   gz(res, status, "application/json", JSON.stringify(body), headers);
@@ -49,7 +51,7 @@ const serveStatic = async (path: string, res: ServerResponse) => {
   // built files carry a hash in their name, so they never change; the page itself must be re-checked
   const hashed = file.startsWith(join(webDist, "assets") + sep);
   const type = mime[extname(file)] ?? "application/octet-stream";
-  if (/^(text|application\/(javascript|json))|svg/.test(type) || type.includes("javascript")) gz(res, 200, type, data, { "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" });
+  if (/^(text|application\/(javascript|json))|svg/.test(type) || type.includes("javascript")) gz(res, 200, type, data, { "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" }, hashed ? file : undefined);
   else res.writeHead(200, { "content-type": type, "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" }).end(data);
 };
 

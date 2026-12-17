@@ -144,11 +144,9 @@ export async function init() {
     const [, s, p, c, k, mem, rt, oa, tk] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks')]);
     settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa; tasks.value = tk;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => { refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
+    if (!poll) poll = setInterval(() => { if (document.hidden) return; refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
     // the board changes on its own while agents hand cards on, so it refreshes faster
-    if (!boardPoll) boardPoll = setInterval(() => { // a chat also watches the cards it made
-      const watching = view.value === 'chat' && (running.value || tasks.value.some((t) => t.origin === chatId.value && t.lane !== 'done'));
-      if (view.value === 'tasks' || watching) Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
+    if (!boardPoll) boardPoll = setInterval(() => { if (!document.hidden && view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
   } catch (e) {
     toastError(e);
   }
