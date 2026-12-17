@@ -47,6 +47,7 @@ function Rail() {
 function Sidebar() {
   const [editing, setEditing] = useState<string | null>(null);
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map()); // groups opened or closed by hand (not persisted)
+  const def = settings.value.defaultWorkspace;
   const isOpen = (k: string) => groupOpen(toggled, k);
   const flip = (k: string) => setToggled((m) => new Map(m).set(k, !groupOpen(m, k)));
   const agentOf = new Map(settings.value.agents.map((a) => [a.id, a]));
