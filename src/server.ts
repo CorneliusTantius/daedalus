@@ -8,7 +8,7 @@ import { loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
 import { loadTasks, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
-import { maybeReview } from "./features/improve.js";
+import { maybeReview, recentLearned, undoLearned } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
 import { detectImport, runImport } from "./engines/importer.js";
@@ -136,6 +136,12 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     }
   }
   const wsOf = () => { const w = url.searchParams.get("workspace") || loadConfig().defaultWorkspace; if (!loadConfig().workspaces.some((x) => x.id === w)) throw new HttpError(404, "unknown workspace"); return w; };
+  if (p === "/api/learned" && m === "GET") return json(res, 200, recentLearned());
+  const ul = /^\/api\/learned\/([^/]+)\/undo$/.exec(p);
+  if (ul && m === "POST") {
+    try { if (!undoLearned(ul[1])) throw new HttpError(404, "not found"); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
+    return json(res, 200, recentLearned());
+  }
   if (p === "/api/memory" && m === "GET") return json(res, 200, { text: loadMemory(wsOf()) });
   if (p === "/api/memory" && m === "PUT") {
     const b = await readBody(req);

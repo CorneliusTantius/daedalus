@@ -331,6 +331,11 @@ assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n-
 assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
+// undo: the memory line comes back as it was, and a skill that changed since is left alone
+const learned = await (await call("/api/learned")).json();
+const replaced = learned.find((l: { text: string }) => l.text === "Likes tabs");
+assert.equal((await call(`/api/learned/${replaced.id}/undo`, "POST")).status, 200);
+assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes spaces\n- Uses x270\n");
 applySuggestions([{ ...found[2], before: "something older" }]); // a prompt that changed meanwhile is skipped
 assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
 

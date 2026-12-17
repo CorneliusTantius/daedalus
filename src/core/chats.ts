@@ -12,7 +12,7 @@ import { getEngine } from "../engines/registry.js";
 import type { AgentEvent, Engine } from "../engines/types.js";
 
 export type Meta = { type: "meta"; id: string; provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
-export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string };
+export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
 interface Chat { meta: Meta; session?: string; seen?: string; events: ChatEvent[]; title?: string; updatedAt: number; run?: AbortController; subs: Set<Listener> }
@@ -171,6 +171,9 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   })();
   return;
 };
+
+/** A one-line note at the end of a chat (skipped while it is running again). */
+export const noteLearned = (id: string, text: string) => { const c = load(id); if (c && !c.run) push(c, { type: "learned", text }); };
 
 export const stopChat = (id: string) => load(id)?.run?.abort();
 

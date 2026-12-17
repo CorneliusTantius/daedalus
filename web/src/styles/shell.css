@@ -180,3 +180,5 @@ dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;borde
 .pager .ico:first-child .icon{transform:rotate(-90deg)}
 .pager .ico:last-child .icon{transform:rotate(90deg)}
 .log>:first-child{margin-top:auto}.log>:last-child{margin-bottom:auto}
+
+.learned{display:grid;gap:.4rem;margin-top:.8rem}.lrow{display:flex;gap:.8rem;align-items:center;justify-content:space-between;font-size:.82rem;color:var(--fg2)}.lrow b{color:var(--fg)}

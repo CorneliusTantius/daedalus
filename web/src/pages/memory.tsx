@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Select } from '../ui';
-import { go, guard, loadMemory, memory, memoryWs, saveMemory, settings } from '../state';
+import { go, guard, loadLearned, loadMemory, undoLearn, type Learned, memory, memoryWs, saveMemory, settings } from '../state';
 import { askConfirm } from '../confirm';
 import { toastError } from '../toast';
 
@@ -8,6 +8,9 @@ import { toastError } from '../toast';
 export function MemoryPage() {
   const [text, setText] = useState(memory.value);
   const [busy, setBusy] = useState(false);
+  const [learned, setLearned] = useState<Learned[]>([]);
+  useEffect(() => { loadLearned().then(setLearned, toastError); }, []);
+  const undo = async (id: string) => { try { setLearned(await undoLearn(id)); await loadMemory(memoryWs.value); setText(memory.value); } catch (x) { toastError(x); } };
   const dirty = text !== memory.value;
   guard.dirty = dirty;
   useEffect(() => () => { guard.dirty = false; }, []);
@@ -40,6 +43,17 @@ export function MemoryPage() {
                 <span class="hint">{text ? text.split('\n').length : 0} lines · {text.length} chars</span>
               </div>
               <textarea class="mono memory" aria-label="Memory" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+              {learned.length > 0 && (
+                <div class="learned">
+                  <span class="hint">Recently learned</span>
+                  {learned.map((l) => (
+                    <div class="lrow" key={l.id}>
+                      <span><b>{l.kind === 'prompt' ? `${l.target} prompt` : l.kind === 'skill' ? `skill ${l.target}` : 'memory'}</b> {l.kind === 'prompt' ? l.why : l.text}</span>
+                      <button class="btn" type="button" onClick={() => undo(l.id)}>Undo</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

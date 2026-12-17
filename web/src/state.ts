@@ -10,6 +10,7 @@ export type ChatEvent =
   | { type: 'error'; message: string }
   | { type: 'context'; used: number; window: number }
   | { type: 'compacted' }
+  | { type: 'learned'; text: string }
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
 // A workspace: a folder ('~' = home), its engine and models, and which connectors and skills it may use (null = every enabled one); it has its own memory.
@@ -220,6 +221,7 @@ export const items = computed<Item[]>(() => {
     } else if (e.type === 'user') out.push({ kind: 'user', text: e.text });
     else if (e.type === 'tool') out.push({ kind: 'tool', text: e.name + (e.detail ? ': ' + e.detail : '') });
     else if (e.type === 'error') out.push({ kind: 'err', text: e.message });
+    else if (e.type === 'learned') out.push({ kind: 'note', text: 'Learned ' + e.text });
     else if (e.type === 'compacted') out.push({ kind: 'note', text: 'Earlier messages were summarised to free up context' });
   }
   return out;
@@ -245,6 +247,9 @@ export async function loadMemory(ws: string) {
   memory.value = (await api<{ text: string }>(`/memory?workspace=${encodeURIComponent(ws)}`)).text;
   memoryWs.value = ws;
 }
+export interface Learned { id: string; kind: string; target: string; why: string; createdAt: number; text: string }
+export const loadLearned = () => api<Learned[]>('/learned');
+export const undoLearn = (id: string) => api<Learned[]>(`/learned/${id}/undo`, 'POST');
 export async function saveMemory(text: string) {
   memory.value = (await api<{ text: string }>(`/memory?workspace=${encodeURIComponent(memoryWs.value)}`, 'PUT', { text })).text;
 }
