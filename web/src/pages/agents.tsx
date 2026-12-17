@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { connectors, engines, loadModels, saveSettings, settings, skills, type Role, type Run, type Workspace } from '../state';
+import { accountOf, connectors, accounts, loadAllModels, saveSettings, settings, skills, type ModelRef, type Role, type Run, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
@@ -31,39 +31,45 @@ function Scope({ noun, items, value, set }: { noun: string; items: { id: string;
   );
 }
 
-// A model of an engine: picked from the engine's list, refreshed, or typed as a custom id.
-function ModelPick({ id, label, provider, value, onChange }: { id: string; label: string; provider: string; value: string; onChange: (v: string) => void }) {
-  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
-  const [loading, setLoading] = useState(false);
+// One list of every model from every connected account; the account behind a model is never asked for.
+// value is a model reference ("<account>:<model id>"); a model no account lists (e.g. on a LiteLLM endpoint) is typed in under Custom.
+let shared: Promise<ModelRef[]> | undefined;
+function ModelPick({ id, label, value, same, onChange }: { id: string; label: string; value: string; same?: string; onChange: (v: string) => void }) {
+  const [models, setModels] = useState<ModelRef[] | null>(null);
   const [merr, setMerr] = useState('');
   const [custom, setCustom] = useState(false);
-  const tok = useRef(0);
-  const fetchModels = (model: string) => {
-    const t = ++tok.current;
-    if (!provider) return;
-    setLoading(true); setMerr('');
-    loadModels(provider).then((r) => {
-      if (t !== tok.current) return;
-      setModels(r.models ?? []); setMerr(r.error ?? '');
-      setCustom(!!model && !(r.models ?? []).some((m) => m.id === model));
-    }).catch((e) => { if (t !== tok.current) return; setModels([]); setMerr(e.message); setCustom(!!model); })
-      .finally(() => t === tok.current && setLoading(false));
+  const fetchModels = (fresh = false) => {
+    if (fresh || !shared) shared = loadAllModels();
+    setModels(null); setMerr('');
+    shared.then((list) => { setModels(list); if (value && !list.some((m) => m.ref === value) && !value.endsWith(':')) setCustom(true); })
+      .catch((e) => { shared = undefined; setModels([]); setMerr(e.message); setCustom(!!value); });
   };
-  useEffect(() => { setModels([]); setCustom(false); fetchModels(value); }, [provider]);
+  useEffect(() => fetchModels(), []);
+  const loading = !models;
+  const ready = accounts.value.filter((a) => a.hasKey || a.subKeys || a.login?.loggedIn || a.import.imported || a.endpoints?.length);
+  const acc = value.includes(':') ? value.slice(0, value.indexOf(':')) : ready[0]?.id ?? accounts.value[0]?.id ?? '';
   return (
     <>
       <label for={id}>{label}</label>
       <div class="inline">
         <Select id={id} disabled={loading} value={custom ? CUSTOM : value}
-          onChange={(v) => { setCustom(v === CUSTOM); onChange(v === CUSTOM ? '' : v); }}
+          onChange={(v) => { setCustom(v === CUSTOM); onChange(v === CUSTOM ? acc + ':' : v); }}
           options={[
-            { value: '', label: loading ? 'Loading…' : 'Default' },
-            ...models.map((m) => ({ value: m.id, label: m.id === 'default' || !m.label || m.label === m.id ? m.label || m.id : `${m.label} — ${m.id}` })),
+            ...(same !== undefined ? [{ value: '', label: same }] : []),
+            ...(loading ? [{ value: value, label: 'Loading…' }] : []),
+            ...ready.map((a) => ({ value: a.id + ':', label: `${a.label} · default` })),
+            ...(models ?? []).map((m) => ({ value: m.ref, label: `${m.label} · ${m.accountLabel}` })),
             { value: CUSTOM, label: 'Custom…' },
           ]} />
-        <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(value)}><Icon n="refresh" /></button>
+        <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(true)}><Icon n="refresh" /></button>
       </div>
-      {custom && <input aria-label="Custom model id" style="margin-top:.5rem" value={value} autocomplete="off" placeholder="model id" onInput={(e) => onChange(e.currentTarget.value)} />}
+      {custom && (
+        <div class="inline" style="margin-top:.5rem">
+          <Select aria-label="Account" value={acc} onChange={(a) => onChange(a + ':' + value.slice(value.indexOf(':') + 1))}
+            options={accounts.value.map((a) => ({ value: a.id, label: a.label }))} />
+          <input aria-label="Model id" value={value.slice(value.indexOf(':') + 1)} autocomplete="off" placeholder="model id" onInput={(e) => onChange(acc + ':' + e.currentTarget.value)} />
+        </div>
+      )}
       {merr && <div class="note err">{merr}</div>}
     </>
   );
@@ -79,11 +85,11 @@ export function AgentsPage() {
   const cr = s.roles.find((r) => 'r:' + r.id === sel);
   const setW = (w: Workspace) => setS({ ...s, workspaces: s.workspaces.map((x) => (x.id === w.id ? w : x)) });
   const setR = (r: Role) => setS({ ...s, roles: s.roles.map((x) => (x.id === r.id ? r : x)) });
-  const prov = engines.value.find((p) => p.id === cw?.provider);
+  const prov = cw && accountOf(cw.model);
   const levels = prov?.thinkingLevels ?? [];
   const addW = () => {
     const d = s.workspaces.find((w) => w.id === s.defaultWorkspace) ?? s.workspaces[0];
-    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', provider: d?.provider ?? engines.value[0]?.id ?? '', model: '', thinking: '', overrides: {}, prompt: '', connectors: null, skills: null };
+    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', model: d?.model ?? '', thinking: '', overrides: {}, prompt: '', connectors: null, skills: null };
     setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
   const addR = () => {
@@ -140,39 +146,29 @@ export function AgentsPage() {
           </Field>
           <div class="cols run">
             <div>
-              <label for="wprov">Engine</label>
-              <Select id="wprov" value={cw.provider} onChange={(provider) => setW({ ...cw, provider, model: '', thinking: '', overrides: {} })}
-                options={engines.value.map((p) => ({ value: p.id, label: p.label }))} />
-            </div>
-            <div>
-              <ModelPick key={cw.id + ':model'} id="wmodel" label="Model" provider={cw.provider} value={cw.model} onChange={(model) => setW({ ...cw, model })} />
+              <ModelPick key={cw.id + ':model'} id="wmodel" label="Model" value={cw.model} onChange={(model) => setW({ ...cw, model, ...(accountOf(model) !== prov ? { thinking: '' } : {}) })} />
             </div>
             <div>
               <label for="wthink">Thinking level</label>
               <Select id="wthink" disabled={!levels.length} value={cw.thinking} onChange={(thinking) => setW({ ...cw, thinking })}
                 options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
-              {!levels.length && <div class="hint">No thinking control on this engine</div>}
+              {!levels.length && <div class="hint">No thinking control for this model</div>}
             </div>
           </div>
         </Sec>
 
         <Sec title="Roles here">
-          <p class="hint">Each role can use its own engine, model and thinking in this workspace. Empty means the same as above.</p>
+          <p class="hint">Each role can use its own model and thinking in this workspace.</p>
           {s.roles.map((r) => {
-            const o: Run = cw.overrides[r.id] ?? { provider: '', model: '', thinking: '' };
+            const o: Run = cw.overrides[r.id] ?? { model: '', thinking: '' };
             const set = (n: Run) => setW({ ...cw, overrides: { ...cw.overrides, [r.id]: n } });
-            const op = o.provider || cw.provider, lv = engines.value.find((p) => p.id === op)?.thinkingLevels ?? [];
+            const lv = accountOf(o.model || cw.model)?.thinkingLevels ?? [];
             return (
               <div class="rolerun">
                 <b>{r.name}</b>
                 <div class="cols run">
                   <div>
-                    <label for={'ro-p-' + r.id}>Engine</label>
-                    <Select id={'ro-p-' + r.id} value={o.provider} onChange={(provider) => set({ provider, model: '', thinking: '' })}
-                      options={[{ value: '', label: 'Same' }, ...engines.value.filter((p) => p.id !== cw.provider).map((p) => ({ value: p.id, label: p.label }))]} />
-                  </div>
-                  <div>
-                    <ModelPick key={cw.id + r.id + op} id={'ro-m-' + r.id} label="Model" provider={op} value={o.model} onChange={(model) => set({ ...o, model })} />
+                    <ModelPick key={cw.id + r.id} id={'ro-m-' + r.id} label="Model" same="Same as workspace" value={o.model} onChange={(model) => set({ model, thinking: '' })} />
                   </div>
                   <div>
                     <label for={'ro-t-' + r.id}>Thinking level</label>

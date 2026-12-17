@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
+import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -14,7 +14,7 @@ function ChatHead() {
   const m = chatMeta.value;
   const chat = chats.value.find((c) => c.id === m.id);
   const st = chatId.value && conn.value !== 'open' ? conn.value : '';
-  const chips = [engines.value.find((p) => p.id === m.provider)?.label ?? m.provider, m.model, m.thinking].filter(Boolean);
+  const chips = [m.model && (modelOf(m.model) || accountOf(m.model)?.label), m.thinking].filter(Boolean);
   return (
     <header class="chead">
       <button class="ico burger" type="button" aria-label="Chats" onClick={() => (drawer.value = !drawer.value)}><Icon n="menu" /></button>
@@ -75,7 +75,7 @@ function Launch() {
   const m = chatMeta.value;
   const agent = settings.value.agents.find((a) => a.id === m.agent?.id);
   const ws = settings.value.workspaces.find((w) => w.id === agent?.workspace)?.name;
-  const engine = engines.value.find((p) => p.id === m.provider)?.label ?? m.provider;
+  const model = m.model && (modelOf(m.model) || accountOf(m.model)?.label);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const busy = chats.value.filter((c) => c.running).length;
@@ -88,7 +88,7 @@ function Launch() {
   return (
     <div class="home-wrap">
       <div class="home-head">
-        <p class="home-meta"><span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>{[ws, agent?.name ?? m.agent?.name, engine].filter(Boolean).join(' · ') || 'Daedalus'}</p>
+        <p class="home-meta"><span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>{[ws, agent?.name ?? m.agent?.name, model].filter(Boolean).join(' · ') || 'Daedalus'}</p>
         <h2>{greet}.</h2>
         <p class="home-ready">Ready when you are.</p>
       </div>

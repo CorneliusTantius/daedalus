@@ -5,10 +5,10 @@ import { AgentsPage } from './pages/agents';
 import { MemoryPage } from './pages/memory';
 import { RoutinesPage } from './pages/routines';
 import { TasksPage } from './pages/tasks';
-import { EnginePane, endpointBodies, envObj, toDraft, type Draft } from './pages/engines';
+import { AccountPane, endpointBodies, envObj, toDraft, type Draft } from './pages/accounts';
 import {
-  chats, chatId, view, go, settings, engines, modalOpen, drawer, settingsTab, tasks,
-  booted, init, openChat, newChat, saveSettings, saveProviderConfig, reloadEngines, renameChat, deleteChat, ago,
+  chats, chatId, view, go, settings, accounts, modalOpen, drawer, settingsTab, tasks,
+  booted, init, openChat, newChat, saveSettings, saveProviderConfig, reloadAccounts, renameChat, deleteChat, ago,
   type ChatInfo,
 } from './state';
 import { toast, toastError } from './toast';
@@ -137,11 +137,11 @@ function SettingsModal() {
   const ref = useRef<HTMLDialogElement>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState(false);
-  const tab = settingsTab.value || (engines.value[0] ? 'p:' + engines.value[0].id : '');
+  const tab = settingsTab.value || (accounts.value[0] ? 'p:' + accounts.value[0].id : '');
   useEffect(() => {
     const d = ref.current!;
     if (modalOpen.value && !d.open) {
-      setDrafts(Object.fromEntries(engines.value.map((p) => [p.id, toDraft(p)])));
+      setDrafts(Object.fromEntries(accounts.value.map((p) => [p.id, toDraft(p)])));
       d.showModal();
     }
     if (!modalOpen.value && d.open) d.close();
@@ -149,8 +149,8 @@ function SettingsModal() {
 
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   const pid = tab.startsWith('p:') ? tab.slice(2) : '';
-  const prov = engines.value.find((p) => p.id === pid);
-  // Save scope is the current tab: one engine.
+  const prov = accounts.value.find((p) => p.id === pid);
+  // Save scope is the current tab: one account.
   const dirty = !!prov && !!drafts[prov.id] && !same(toDraft(prov), drafts[prov.id]);
   const save = async (e: Event) => {
     e.preventDefault();
@@ -160,14 +160,14 @@ function SettingsModal() {
       if (prov) {
         const d = drafts[prov.id];
         await saveProviderConfig(prov.id, envObj(d), prov.canProbe ? endpointBodies(d) : undefined);
-        await reloadEngines();
-        const fresh = engines.value.find((p) => p.id === prov.id);
+        await reloadAccounts();
+        const fresh = accounts.value.find((p) => p.id === prov.id);
         if (fresh) setDrafts({ ...drafts, [prov.id]: toDraft(fresh) });
       }
     } catch (x) { toastError(x); } finally { setBusy(false); }
   };
-  const tabs: [string, string, string][] = engines.value.map((p): [string, string, string] => ['Engines', 'p:' + p.id, p.label]);
-  const groups = ['Engines'];
+  const tabs: [string, string, string][] = accounts.value.map((p): [string, string, string] => ['Accounts', 'p:' + p.id, p.label]);
+  const groups = ['Accounts'];
   const onKey = (e: KeyboardEvent) => {
     const k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
     if (!k) return;
@@ -192,7 +192,7 @@ function SettingsModal() {
             </>)}
           </div>
           <div class="panel" role="tabpanel" id="panel" aria-labelledby={'tab-' + tab} tabIndex={0}>
-            {prov && drafts[prov.id] && <EnginePane p={prov} d={drafts[prov.id]}
+            {prov && drafts[prov.id] && <AccountPane p={prov} d={drafts[prov.id]}
               setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
           </div>
         </div>

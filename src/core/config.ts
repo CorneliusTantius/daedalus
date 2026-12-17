@@ -4,22 +4,26 @@ import { join } from "node:path";
 import { DAEDALUS_HOME } from "./paths.js";
 
 // ~/.daedalus/config.json is the single source of config. No env vars are read by the app.
-// Edit `port` / `apiKeys` by hand (e.g. "apiKeys": {"claude": "sk-ant-..."}); the UI edits the rest.
-// env: extra environment for that provider's SDK/CLI (e.g. LITELLM_BASE_URL). endpoints (pi only): custom OpenAI-compatible endpoints such as LiteLLM; `name` becomes the pi provider id.
+// Edit `port` by hand; the UI edits the rest.
+// accounts[id]: what one model account needs. apiKey: a key instead of a sign-in; env: extra environment for its SDK (e.g. LITELLM_BASE_URL);
+// endpoints (the "api" account): custom endpoints such as LiteLLM, `name` being the first part of their model ids.
 // api: wire format of the endpoint (default openai-completions); headers: extra request headers; models: fixed model ids (empty = discover from <base>/models, OpenAI-style only).
 export const ENDPOINT_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
 export interface Endpoint { name: string; baseUrl: string; apiKey: string; api?: string; headers?: Record<string, string>; models?: string[] }
-// keys (pi): API key per built-in pi provider id, e.g. {"openai": "sk-..."}.
-export interface EngineConfig { env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
-// A workspace is where work happens: a folder, the engine and models used there, which connectors and skills are allowed,
+// keys (the "api" account): a key per model provider, e.g. {"openai": "sk-..."}.
+export interface AccountConfig { apiKey?: string; env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
+// A model reference: "<account>:<model id>", e.g. "claude:claude-sonnet-5-5". An empty model id is the account's default model.
+export const splitRef = (ref: string) => { const i = ref.indexOf(":"); return i < 0 ? { account: "", model: ref } : { account: ref.slice(0, i), model: ref.slice(i + 1) }; };
+// A workspace is where work happens: a folder, the model used there, which connectors and skills are allowed,
 // and its own memory (data/memory/<id>.md). A role is who does the work (lead, coder, reviewer): its prompt, shared by every workspace.
 // An agent is a role in a workspace, worked out when the config is loaded (id "<workspace>-<role>"); it is never stored.
-// path: "~" = home, else a directory. thinking "" = engine default. overrides[role] = engine/model/thinking that role uses in this workspace instead (empty field = the workspace's; a different engine starts with that engine's defaults).
+// path: "~" = home, else a directory. model: a model reference. thinking "" = the model's default.
+// overrides[role] = the model/thinking that role uses in this workspace instead (empty = the workspace's; a model of another account starts from that account's defaults).
 // connectors / skills: ids allowed in this workspace, null = every enabled one. prompt: extra text added to every role's prompt here.
-export interface Workspace { id: string; name: string; path: string; provider: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
-export interface Run { provider: string; model: string; thinking: string }
+export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Run { model: string; thinking: string }
 export interface Role { id: string; name: string; description: string; systemPrompt: string }
-export interface Agent { id: string; name: string; description: string; workspace: string; role: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+export interface Agent { id: string; name: string; description: string; workspace: string; role: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 // An MCP server the agents can use. stdio = local command (command/args/env); http = remote server (url/headers). Unused fields stay empty.
 export interface Connector { id: string; name: string; enabled: boolean; type: "stdio" | "http"; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
 export const LEAD = "lead"; // built-in role: always present, can be edited but not deleted; the agent you talk to
@@ -30,8 +34,7 @@ export interface Config {
   agents: Agent[]; // derived: every role in every workspace
   port: number;
   host: string;
-  apiKeys: Record<string, string>; // keyed by provider id
-  providers: Record<string, EngineConfig>; // per-provider extras, keyed by provider id
+  accounts: Record<string, AccountConfig>; // keyed by account id
   connectors: Connector[];
   allowedHosts: string[]; // extra domain names the web page may be opened on (edit by hand), e.g. behind your own reverse proxy
   disabledSkills: string[]; // skill ids switched off (skills live in ~/.daedalus/data/skills)
@@ -54,8 +57,8 @@ How to reply: the chat renders Markdown.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
 const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT };
-const HOME: Workspace = { id: "home", name: "Home", path: "~", provider: "claude", model: "", thinking: "", overrides: {}, prompt: "", connectors: null, skills: null };
-const defaults: Config = { roles: [], workspaces: [], defaultWorkspace: "", agents: [], port: 20100, host: "127.0.0.1", apiKeys: {}, providers: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
+const HOME: Workspace = { id: "home", name: "Home", path: "~", model: "claude:", thinking: "", overrides: {}, prompt: "", connectors: null, skills: null };
+const defaults: Config = { roles: [], workspaces: [], defaultWorkspace: "", agents: [], port: 20100, host: "127.0.0.1", accounts: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
 const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
 
 // agents are worked out on load, so they are not written back
@@ -63,10 +66,10 @@ const put = (c: object) => { const { agents: _derived, ...rest } = c as Config; 
 
 export const agentId = (workspace: string, role: string) => `${workspace}-${role}`;
 const derive = (roles: Role[], workspaces: Workspace[]): Agent[] => workspaces.flatMap((w) => roles.map((r): Agent => {
-  const o = w.overrides[r.id], own = !!o?.provider && o.provider !== w.provider; // another engine: its own defaults, not the workspace's
+  const o = w.overrides[r.id], own = !!o?.model && splitRef(o.model).account !== splitRef(w.model).account; // another account: its own defaults, not the workspace's
   return {
-  id: agentId(w.id, r.id), name: r.name, description: r.description, workspace: w.id, role: r.id, provider: o?.provider || w.provider,
-  model: o?.model || (own ? "" : w.model), thinking: o?.thinking || (own ? "" : w.thinking), systemPrompt: [r.systemPrompt, w.prompt].filter(Boolean).join("\n\n"),
+  id: agentId(w.id, r.id), name: r.name, description: r.description, workspace: w.id, role: r.id,
+  model: o?.model || w.model, thinking: o?.thinking || (own ? "" : w.thinking), systemPrompt: [r.systemPrompt, w.prompt].filter(Boolean).join("\n\n"),
   cwd: w.path, connectors: w.connectors, skills: w.skills,
   };
 }));
@@ -86,19 +89,18 @@ export const loadConfig = (): Config => {
 export const defaultAgent = (c = loadConfig()) => agentId(c.defaultWorkspace, LEAD);
 
 export const setApiKey = (id: string, key: string) => {
-  const c = loadConfig();
-  const keys = { ...c.apiKeys };
-  if (key) keys[id] = key; else delete keys[id];
-  put({ ...c, apiKeys: keys });
+  const c = loadConfig(), a = { ...c.accounts[id] };
+  if (key) a.apiKey = key; else delete a.apiKey;
+  put({ ...c, accounts: { ...c.accounts, [id]: a } });
   return !!key;
 };
 
-export const getEngineConfig = (id: string): EngineConfig => loadConfig().providers[id] ?? {};
-export const getEngineEnv = (id: string) => getEngineConfig(id).env ?? {};
+export const getAccountConfig = (id: string): AccountConfig => loadConfig().accounts[id] ?? {};
+export const getAccountEnv = (id: string) => getAccountConfig(id).env ?? {};
 
-export const getApiKey = (providerId: string) => loadConfig().apiKeys[providerId];
+export const getApiKey = (id: string) => getAccountConfig(id).apiKey;
 
-// UI-editable subset; never exposes apiKeys. agents is derived and read-only.
+// UI-editable subset; never exposes keys. agents is derived and read-only.
 export const loadSettings = () => { const c = loadConfig(); return { roles: c.roles, workspaces: c.workspaces, defaultWorkspace: c.defaultWorkspace, defaultAgent: defaultAgent(c), agents: c.agents }; };
 
 export const expandPath = (p: string) => { p = p.trim(); return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p; };
@@ -107,7 +109,7 @@ const isDir = (p: string) => { try { return statSync(expandPath(p)).isDirectory(
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-// Structural validation only; the server checks providers/thinking levels against the registry first.
+// Structural validation only; the server checks accounts and thinking levels against the registry first.
 export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "defaultWorkspace">>) => {
   const next = loadConfig();
   const str = (v: unknown, what: string, max = 100_000) => { if (typeof v !== "string" || v.length > max) throw new Error(`bad ${what}`); return v; };
@@ -122,8 +124,8 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
       return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt") };
     });
   }
-  const runs = (v: unknown): Record<string, Run> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, Run>).map(([k, o]): [string, Run] => [k, { provider: str(o?.provider ?? "", "engine"), model: str(o?.model ?? "", "model").trim(), thinking: str(o?.thinking ?? "", "thinking") }])
-    .filter(([k, o]) => ID.test(k) && (o.provider || o.model || o.thinking)));
+  const runs = (v: unknown): Record<string, Run> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, Run>).map(([k, o]): [string, Run] => [k, { model: str(o?.model ?? "", "model").trim(), thinking: str(o?.thinking ?? "", "thinking") }])
+    .filter(([k, o]) => ID.test(k) && (o.model || o.thinking)));
   if (Array.isArray(s.workspaces)) {
     unique(s.workspaces, "workspace");
     if (!s.workspaces.length) throw new Error("at least one workspace is required");
@@ -131,7 +133,7 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
       const name = str(w.name, "workspace name", 60).trim(), path = str(w.path, "path", 1000).trim();
       if (!name) throw new Error("workspace name required (max 60 chars)");
       if (path !== "~" && !isDir(path)) throw new Error(`not a directory: ${path}`);
-      return { id: w.id, name, path: path === "~" ? path : expandPath(path), provider: str(w.provider, "engine"), model: str(w.model ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), overrides: runs(w.overrides), prompt: str(w.prompt ?? "", "workspace prompt"), connectors: ids(w.connectors, "connectors"), skills: ids(w.skills, "skills") };
+      return { id: w.id, name, path: path === "~" ? path : expandPath(path), model: str(w.model ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), overrides: runs(w.overrides), prompt: str(w.prompt ?? "", "workspace prompt"), connectors: ids(w.connectors, "connectors"), skills: ids(w.skills, "skills") };
     });
   }
   if (typeof s.defaultWorkspace === "string") next.defaultWorkspace = s.defaultWorkspace;
@@ -139,14 +141,14 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
   return loadSettings();
 };
 
-export const setEngineConfig = (id: string, pc: EngineConfig) => {
+export const setAccountConfig = (id: string, pc: AccountConfig) => {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(pc.env ?? {})) {
     if (!ENV_KEY.test(k) || typeof v !== "string") throw new Error(`bad env var: ${k}`);
     env[k] = v;
   }
   const c = loadConfig();
-  const old = c.providers[id]?.endpoints ?? [];
+  const old = c.accounts[id]?.endpoints ?? [];
   const seen = new Set<string>();
   const endpoints: Endpoint[] = (pc.endpoints ?? []).map((e) => {
     const name = String(e?.name ?? "").trim(), baseUrl = String(e?.baseUrl ?? "").trim().replace(/\/+$/, "");
@@ -159,15 +161,15 @@ export const setEngineConfig = (id: string, pc: EngineConfig) => {
     // Empty apiKey = keep the stored one (the UI never receives keys back).
     return { name, baseUrl, api, headers: kv(e.headers, /^[A-Za-z0-9-]+$/, "header"), models, apiKey: typeof e.apiKey === "string" && e.apiKey ? e.apiKey : old.find((o) => o.name === name)?.apiKey ?? "" };
   });
-  put({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], env, endpoints } } });
+  put({ ...c, accounts: { ...c.accounts, [id]: { ...c.accounts[id], env, endpoints } } });
 };
 
-// Stores (or clears, with "") the API key of one sub-provider of an engine, e.g. pi's "openai".
-export const setEngineKey = (id: string, sub: string, key: string) => {
+// Stores (or clears, with "") the key of one model provider of an account, e.g. the "api" account's "openai".
+export const setAccountKey = (id: string, sub: string, key: string) => {
   if (!/^[A-Za-z0-9._-]{1,60}$/.test(sub)) throw new Error(`bad provider id: ${sub}`);
-  const c = loadConfig(), keys = { ...c.providers[id]?.keys };
+  const c = loadConfig(), keys = { ...c.accounts[id]?.keys };
   if (key) keys[sub] = key; else delete keys[sub];
-  put({ ...c, providers: { ...c.providers, [id]: { ...c.providers[id], keys } } });
+  put({ ...c, accounts: { ...c.accounts, [id]: { ...c.accounts[id], keys } } });
 };
 
 export const loadConnectors = () => loadConfig().connectors;

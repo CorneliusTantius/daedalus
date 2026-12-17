@@ -1,7 +1,7 @@
 import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-sdk";
-import { getApiKey, getEngineEnv } from "../core/config.js";
-import { engineDir } from "../core/paths.js";
-import type { AgentEvent, Engine, LoginHandler, RunOptions } from "./types.js";
+import { getApiKey, getAccountEnv } from "../core/config.js";
+import { accountDir } from "../core/paths.js";
+import type { AgentEvent, Account, LoginHandler, RunOptions } from "./types.js";
 
 // One lazily-started client shared by all chats. A token change needs a restart (shortcut).
 let clientP: Promise<CopilotClient> | undefined;
@@ -9,8 +9,8 @@ const getClient = () =>
   (clientP ??= (async () => {
     const token = getApiKey("copilot");
     const c = new CopilotClient({
-      baseDirectory: engineDir("copilot"), // COPILOT_HOME: keeps everything out of ~/.copilot
-      env: { ...getEngineEnv("copilot"), PATH: process.env.PATH, HOME: process.env.HOME } as Record<string, string>, // don't inherit COPILOT_*/GH_* env vars
+      baseDirectory: accountDir("copilot"), // COPILOT_HOME: keeps everything out of ~/.copilot
+      env: { ...getAccountEnv("copilot"), PATH: process.env.PATH, HOME: process.env.HOME } as Record<string, string>, // don't inherit COPILOT_*/GH_* env vars
       ...(token ? { gitHubToken: token } : { useLoggedInUser: true }),
     });
     await c.start();
@@ -107,5 +107,5 @@ const copilotLogin: LoginHandler = {
   logout() { cancelFlow(); void getClient().then((c) => c.rpc.account.logout({})).catch(() => {}); },
 };
 
-export const copilot: Engine = { id: "copilot", login: copilotLogin, systemPrompt: "replace", connectors: true, noTools: true, label: "GitHub Copilot", run, models,
+export const copilot: Account = { id: "copilot", login: copilotLogin, systemPrompt: "replace", connectors: true, noTools: true, label: "GitHub Copilot", run, models,
   auth: { account: "GitHub account", key: { label: "GitHub token", hint: "A token whose account has Copilot, e.g. the output of `gh auth token` or a fine-grained token with Copilot access." } }, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)

@@ -2,8 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getEngineEnv } from "../core/config.js";
-import { engineDir } from "../core/paths.js";
+import { getAccountEnv } from "../core/config.js";
+import { accountDir } from "../core/paths.js";
 import type { LoginHandler } from "./types.js";
 
 // Drives the Claude Code binary bundled with the Agent SDK: `claude auth login` prints an authorize URL, then reads the
@@ -14,7 +14,7 @@ const bin = () => {
   if (!d) throw new Error("claude binary not found in node_modules (reinstall @anthropic-ai/claude-agent-sdk)");
   return join(scope, d, "claude");
 };
-const credsFile = () => join(engineDir("claude"), ".credentials.json");
+const credsFile = () => join(accountDir("claude"), ".credentials.json");
 const linked = () => !!lstatSync(credsFile(), { throwIfNoEntry: false })?.isSymbolicLink();
 // An imported login is a link to the user's own file. A copy can't work: renewing replaces the refresh token, which signs the
 // other one out. This makes Claude Code read, renew and lock the login in the user's folder; settings and sessions stay in ours.
@@ -40,7 +40,7 @@ export const claudeLogin: LoginHandler = {
     if (linked()) rmSync(credsFile()); // a new sign-in is Daedalus's own, never written into the user's file
     const child = spawn(bin(), ["auth", "login", "--claudeai"], {
       // BROWSER=true: don't pop a browser on the server; the UI shows the link instead.
-      env: { ...process.env, ...getEngineEnv("claude"), CLAUDE_CONFIG_DIR: engineDir("claude"), BROWSER: "true" },
+      env: { ...process.env, ...getAccountEnv("claude"), CLAUDE_CONFIG_DIR: accountDir("claude"), BROWSER: "true" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const p = (pending = { child, out: "", exited: new Promise<number | null>((r) => child.once("exit", r)) });

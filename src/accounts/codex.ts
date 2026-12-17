@@ -1,9 +1,9 @@
 import { Codex, type ThreadItem } from "@openai/codex-sdk";
-import { getApiKey, getEngineEnv } from "../core/config.js";
-import { engineDir } from "../core/paths.js";
+import { getApiKey, getAccountEnv } from "../core/config.js";
+import { accountDir } from "../core/paths.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentEvent, Engine, RunOptions } from "./types.js";
+import type { AgentEvent, Account, RunOptions } from "./types.js";
 
 function tool(item: ThreadItem): AgentEvent | undefined {
   switch (item.type) {
@@ -33,8 +33,8 @@ const NO_SHELL = { ...lockdown.features, shell_tool: false, unified_exec: false 
 
 // model_instructions_file replaces Codex's built-in prompt. It must be non-empty, so "" becomes a lone ".".
 function promptFile(text: string) {
-  const f = join(engineDir("codex"), "system-prompt.md");
-  mkdirSync(engineDir("codex"), { recursive: true });
+  const f = join(accountDir("chatgpt"), "system-prompt.md");
+  mkdirSync(accountDir("chatgpt"), { recursive: true });
   writeFileSync(f, text.trim() || ".");
   return f;
 }
@@ -49,9 +49,9 @@ const mcpServers = (opts: RunOptions) => Object.fromEntries((opts.connectors ?? 
 const CONTEXT_WINDOW = 272000;
 
 async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
-  const key = getApiKey("codex");
+  const key = getApiKey("chatgpt");
   // CODEX_HOME keeps state out of ~/.codex; with no key, auth.json under it (from `CODEX_HOME=<dir> codex login`) is used.
-  const env = { ...process.env, ...getEngineEnv("codex"), CODEX_HOME: engineDir("codex") } as Record<string, string>;
+  const env = { ...process.env, ...getAccountEnv("chatgpt"), CODEX_HOME: accountDir("chatgpt") } as Record<string, string>;
   const codex = new Codex({ env, config: { ...lockdown, ...(opts.noTools && { features: NO_SHELL }), mcp_servers: opts.noTools ? {} : mcpServers(opts), model_instructions_file: promptFile(opts.systemPrompt ?? "") }, ...(key ? { apiKey: key } : {}) });
   const threadOpts = {
     workingDirectory: opts.cwd,
@@ -88,6 +88,6 @@ const models = async () => [
   { id: "gpt-5", label: "GPT-5" },
 ];
 
-export const codex: Engine = { id: "codex", systemPrompt: "replace", connectors: true, noTools: true, label: "Codex", run, models,
+export const codex: Account = { id: "chatgpt", systemPrompt: "replace", connectors: true, noTools: true, label: "ChatGPT", run, models,
   auth: { account: "ChatGPT account", key: { label: "OpenAI API key", hint: "Starts with sk-. Billed per use, separately from a ChatGPT plan." } }, thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
-  importSources: [{ label: "Codex login", from: ".codex/auth.json", to: "auth.json" }] };
+  importSources: [{ label: "ChatGPT login (Codex CLI)", from: ".codex/auth.json", to: "auth.json" }] };

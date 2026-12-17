@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, loadConnectors, saveConnectors, setApiKey, setEngineKey, loadSettings, saveSettings, setEngineConfig } from "./core/config.js";
+import { splitRef, loadConfig, loadConnectors, saveConnectors, setApiKey, setAccountKey, loadSettings, saveSettings, setAccountConfig } from "./core/config.js";
 import { curateSkills, loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
@@ -11,9 +11,9 @@ import { loadTasks, runTask, addTask, patchTask, deleteTask, noteRun, addComment
 import { maybeReview, recentLearned, undoLearned } from "./features/improve.js";
 import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
-import { detectImport, runImport } from "./engines/importer.js";
-import { engines as registry } from "./engines/registry.js";
-import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, engineFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { detectImport, runImport } from "./accounts/importer.js";
+import { accounts as registry } from "./accounts/registry.js";
+import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -77,15 +77,19 @@ const models = async (prov: (typeof registry)[number]) => {
 const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   const m = req.method, p = url.pathname;
 
-  if (m === "GET" && p === "/api/engines") {
-    const { apiKeys, providers: pcs } = loadConfig();
+  if (m === "GET" && p === "/api/models") { // every model of every connected account, as model references
+    const lists = await Promise.all(registry.map(async (a) => ({ a, r: await models(a) })));
+    return json(res, 200, lists.flatMap(({ a, r }) => r.models.map((x) => ({ ref: `${a.id}:${x.id}`, label: x.label, account: a.id, accountLabel: a.label }))));
+  }
+  if (m === "GET" && p === "/api/accounts") {
+    const { accounts: pcs } = loadConfig();
     return json(res, 200, await Promise.all(registry.map(async (p) => ({
-      id: p.id, label: p.label, hasKey: !!apiKeys[p.id], import: detectImport(p),
+      id: p.id, label: p.label, hasKey: !!pcs[p.id]?.apiKey, import: detectImport(p),
       thinkingLevels: p.thinkingLevels ?? [], systemPrompt: p.systemPrompt, connectors: p.connectors, login: p.login ? { loggedIn: await p.login.loggedIn() } : null, auth: p.auth, hasCatalog: !!p.catalog, subKeys: Object.keys(pcs[p.id]?.keys ?? {}).length, canProbe: !!p.testEndpoint, env: pcs[p.id]?.env ?? {},
       endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey, api, headers, models }) => ({ name, baseUrl, hasKey: !!apiKey, api: api ?? "openai-completions", headers: headers ?? {}, models: models ?? [] })),
     }))));
   }
-  const pm = /^\/api\/engines\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
+  const pm = /^\/api\/accounts\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
   if (pm) {
     const prov = registry.find((x) => x.id === decodeURIComponent(pm[1]));
     if (!prov) throw new HttpError(404, "not found");
@@ -101,7 +105,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       if (!prov.catalog) throw new HttpError(400, `${prov.label} takes a single API key`);
       const { apiKey } = await readBody(req);
       if (typeof apiKey !== "string") throw new HttpError(400, "apiKey required");
-      try { setEngineKey(prov.id, decodeURIComponent(pm[2].slice(6)), apiKey.trim()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      try { setAccountKey(prov.id, decodeURIComponent(pm[2].slice(6)), apiKey.trim()); } catch (e) { throw new HttpError(400, (e as Error).message); }
       modelCache.delete(prov.id);
       return json(res, 200, { ok: true });
     }
@@ -124,7 +128,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     }
     if (pm[2] === "/config" && m === "PUT") {
       const b = await readBody(req);
-      try { setEngineConfig(prov.id, { env: b.env, endpoints: b.endpoints }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      try { setAccountConfig(prov.id, { env: b.env, endpoints: b.endpoints }); } catch (e) { throw new HttpError(400, (e as Error).message); }
       modelCache.delete(prov.id);
       return json(res, 200, { ok: true });
     }
@@ -230,12 +234,12 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/settings" && m === "PUT") {
     const b = await readBody(req);
     for (const w of Array.isArray(b.workspaces) ? b.workspaces : []) {
-      const prov = registry.find((x) => x.id === w?.provider);
-      if (!prov) throw new HttpError(400, `workspace "${w?.name}": unknown engine`);
+      const prov = registry.find((x) => x.id === splitRef(String(w?.model ?? "")).account);
+      if (!prov) throw new HttpError(400, `workspace "${w?.name}": pick a model`);
       if (w.thinking && !prov.thinkingLevels?.includes(w.thinking)) throw new HttpError(400, `workspace "${w.name}": ${prov.label} has no thinking level "${w.thinking}"`);
-      for (const [role, o] of Object.entries((w.overrides ?? {}) as Record<string, { provider?: string; thinking?: string }>)) {
-        const op = o?.provider ? registry.find((x) => x.id === o.provider) : prov;
-        if (!op) throw new HttpError(400, `workspace "${w.name}", ${role}: unknown engine`);
+      for (const [role, o] of Object.entries((w.overrides ?? {}) as Record<string, { model?: string; thinking?: string }>)) {
+        const op = o?.model ? registry.find((x) => x.id === splitRef(String(o.model)).account) : prov;
+        if (!op) throw new HttpError(400, `workspace "${w.name}", ${role}: unknown model account`);
         if (o?.thinking && !op.thinkingLevels?.includes(o.thinking as never)) throw new HttpError(400, `workspace "${w.name}", ${role}: ${op.label} has no thinking level "${o.thinking}"`);
       }
     }
@@ -271,7 +275,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       const err = sendMessage(id, prompt);
       if (err === "notfound") throw new HttpError(404, "not found");
       if (err === "busy") throw new HttpError(409, "chat is already running");
-      if (err) throw new HttpError(400, "unknown engine");
+      if (err) throw new HttpError(400, "this chat's model account is gone");
       return json(res, 202, { ok: true });
     }
     if (sub === "stop" && m === "POST") { stopChat(id); return json(res, 200, { ok: true }); }
@@ -311,7 +315,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   }
 };
 
-onRunDone((id) => { noteRun(id); void maybeReview(id, engineFor).catch((e) => console.error("review failed:", e)); });
+onRunDone((id) => { noteRun(id); void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();

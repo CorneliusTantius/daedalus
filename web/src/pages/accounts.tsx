@@ -3,15 +3,15 @@ import { Icon } from '../icons';
 import { KV } from '../kv';
 import { Sec, Select } from '../ui';
 import {
-  settings, setApiKey, reloadEngines, importLogin, startLogin, submitLoginCode, cancelLogin, logoutEngine, loadCatalog, setSubKey, probeEndpoint,
-  type CatalogEntry, type EndpointBody, type Engine,
+  settings, setApiKey, reloadAccounts, importLogin, startLogin, submitLoginCode, cancelLogin, logoutAccount, loadCatalog, setSubKey, probeEndpoint,
+  type CatalogEntry, type EndpointBody, type Account,
 } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
 export type EpDraft = { name: string; baseUrl: string; apiKey: string; hasKey: boolean; api: string; headers: [string, string][]; models: string };
 export type Draft = { env: [string, string][]; endpoints: EpDraft[] };
-export const toDraft = (p: Engine): Draft => ({
+export const toDraft = (p: Account): Draft => ({
   env: Object.entries(p.env ?? {}),
   endpoints: (p.endpoints ?? []).map((e) => ({ name: e.name, baseUrl: e.baseUrl, apiKey: '', hasKey: e.hasKey, api: e.api, headers: Object.entries(e.headers), models: e.models.join('\n') })),
 });
@@ -27,8 +27,8 @@ const API_TYPES: [string, string][] = [
 ];
 const SOURCE: Record<string, string> = { key: 'API key', stored: 'Login', runtime: 'Key', environment: 'Environment', fallback: 'Built in', models_json_key: 'Key', models_json_command: 'Command' };
 
-// Built-in providers of an engine that fronts many (pi): one key each, saved immediately.
-function Catalog({ p }: { p: Engine }) {
+// Model providers of the API keys account: one key each, saved immediately.
+function Catalog({ p }: { p: Account }) {
   const [list, setList] = useState<CatalogEntry[] | null>(null);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState('');
@@ -36,7 +36,7 @@ function Catalog({ p }: { p: Engine }) {
   const load = () => loadCatalog(p.id).then(setList).catch((e) => { setList([]); toastError(e); });
   useEffect(() => { setList(null); load(); }, [p.id]);
   const save = async (id: string, key: string) => {
-    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); await Promise.all([load(), reloadEngines()]); } catch (e) { toastError(e); }
+    try { await setSubKey(p.id, id, key); setEdit(''); setVal(''); await Promise.all([load(), reloadAccounts()]); } catch (e) { toastError(e); }
   };
   const shown = (list ?? []).filter((c) => !q.trim() || `${c.name} ${c.id}`.toLowerCase().includes(q.trim().toLowerCase()));
   const n = (list ?? []).filter((c) => c.configured).length;
@@ -66,7 +66,7 @@ function Catalog({ p }: { p: Engine }) {
   );
 }
 
-function Endpoints({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => void }) {
+function Endpoints({ p, d, setD }: { p: Account; d: Draft; setD: (d: Draft) => void }) {
   const [res, setRes] = useState<Record<number, { ok: boolean; message: string } | 'busy'>>({});
   const up = (i: number, patch: Partial<EpDraft>) => setD({ ...d, endpoints: d.endpoints.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const test = async (i: number) => {
@@ -109,7 +109,7 @@ function Endpoints({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => vo
   );
 }
 
-export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draft) => void }) {
+export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Draft) => void }) {
   const [key, setKey] = useState('');
   const [mode, setMode] = useState<'account' | 'key'>(p.hasKey ? 'key' : 'account');
   const [url, setUrl] = useState('');
@@ -118,17 +118,17 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
   const [ok, setOk] = useState(false);
   const loggedIn = !!p.login?.loggedIn;
   const { account, key: keyInfo } = p.auth;
-  const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the engine's own check wins
+  const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the account's own check wins
   const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); } catch (x) { toastError(x); } };
   useEffect(() => { setUrl(''); setCode(''); setOk(false); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
   useEffect(() => {
     if (!url) return;
-    const t = setInterval(() => reloadEngines().catch(() => {}), 2000);
+    const t = setInterval(() => reloadAccounts().catch(() => {}), 2000);
     return () => clearInterval(t);
   }, [url]);
   useEffect(() => { if (url && loggedIn) { setUrl(''); setCode(''); setDcode(''); setOk(true); } }, [loggedIn, url]);
   const run = async (f: () => Promise<unknown>) => { try { await f(); } catch (x) { toastError(x); } };
-  const users = settings.value.agents.filter((a) => a.provider === p.id);
+  const users = settings.value.agents.filter((a) => a.model.startsWith(p.id + ':'));
   const how = [account && 'an account', keyInfo && 'an API key', p.hasCatalog && 'a key per provider'].filter(Boolean).join(' or ');
   const status = p.hasKey ? 'Using API key' : p.subKeys ? `${p.subKeys} provider key${p.subKeys > 1 ? 's' : ''}` : signedIn ? 'Signed in' : 'Not set up';
   return (
@@ -149,7 +149,7 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
           <div class="method">
             <div class="mhead"><b>{account}</b><span class={signedIn ? 'chip ok' : 'chip'}>{signedIn ? (loggedIn ? 'Signed in' : 'Imported') : 'Not signed in'}</span></div>
             {p.login && !url && (loggedIn ? (
-              <div class="inline"><button class="btn" type="button" onClick={async () => { if (await askConfirm(`Log out of ${p.label}?`, { danger: true })) run(async () => { await logoutEngine(p.id); setOk(false); }); }}>Log out</button></div>
+              <div class="inline"><button class="btn" type="button" onClick={async () => { if (await askConfirm(`Log out of ${p.label}?`, { danger: true })) run(async () => { await logoutAccount(p.id); setOk(false); }); }}>Log out</button></div>
             ) : (
               <div class="inline"><button class="btn" type="button" onClick={() => run(async () => { setOk(false); { const r = await startLogin(p.id); setUrl(r.url); setDcode(r.code ?? ''); } })}>Sign in with {account}</button></div>
             ))}
@@ -164,7 +164,7 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
                   <span class="t">2. If the page shows a code, paste it here</span>
                   <div class="inline">
                     <input aria-label="Login code" value={code} autocomplete="off" onInput={(e) => setCode(e.currentTarget.value)} />
-                    <button class="btn" type="button" disabled={!code.trim()} onClick={() => run(async () => { await submitLoginCode(p.id, code.trim()); await reloadEngines(); })}>Submit</button>
+                    <button class="btn" type="button" disabled={!code.trim()} onClick={() => run(async () => { await submitLoginCode(p.id, code.trim()); await reloadAccounts(); })}>Submit</button>
                   </div>
                 </>}
                 <div><button class="btn" type="button" onClick={() => run(async () => { await cancelLogin(p.id); setUrl(''); setCode(''); setDcode(''); })}>Cancel</button></div>
@@ -198,7 +198,7 @@ export function EnginePane({ p, d, setD }: { p: Engine; d: Draft; setD: (d: Draf
         <KV rows={d.env} set={(env) => setD({ ...d, env })} keyLabel="Variable name" keyPh="KEY" valPh="value" addLabel="Add variable" />
       </Sec>
 
-      <Sec title="Agents using this engine">
+      <Sec title="Agents using this account">
         {users.length
           ? <ul class="uses">{users.map((a) => <li><span class="t">{a.name}</span><span class="hint">{a.model || 'default model'}</span></li>)}</ul>
           : <p class="hint">None yet.</p>}

@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, saveSettings } from "../core/config.js";
+import { splitRef, loadConfig, saveSettings } from "../core/config.js";
 import { getChat, noteLearned } from "../core/chats.js";
 import { DATA, dataDir } from "../core/paths.js";
-import type { Engine } from "../engines/types.js";
+import type { Account } from "../accounts/types.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { builtinSkillIds, loadSkills, markMade, saveSkills } from "./skills.js";
 
-// Auto-improve: after a chat has made enough tool calls, the same engine and model reads it back with NO tools and proposes memory lines,
+// Auto-improve: after a chat has made enough tool calls, the same account and model reads it back with NO tools and proposes memory lines,
 // skills or agent-prompt edits, which are applied straight away. `applied` keeps the last 50 with what they replaced.
 export interface Suggestion {
   id: string; kind: "memory" | "skill" | "prompt"; why: string; chat: string; createdAt: number;
@@ -87,21 +87,21 @@ export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>) => {
 
 // Reviews run one at a time; chats that finish meanwhile wait their turn.
 let queue: Promise<void> = Promise.resolve();
-export const maybeReview = (chatId: string, engine: (id: string) => Engine | undefined) => (queue = queue.then(() => review(chatId, engine), () => review(chatId, engine)));
+export const maybeReview = (chatId: string, account: (id: string) => Account | undefined) => (queue = queue.then(() => review(chatId, account), () => review(chatId, account)));
 
 /** Called after each chat run. Reviews the chat once it has made REVIEW_AFTER tool calls since the last review. */
-const review = async (chatId: string, engine: (id: string) => Engine | undefined) => {
+const review = async (chatId: string, account: (id: string) => Account | undefined) => {
   const chat = getChat(chatId), s = read();
   if (!chat) return;
-  const p = engine(chat.provider);
+  const { account: a, model } = splitRef(chat.model), p = account(a);
   if (!p || chat.events.slice(s.seen[chatId] ?? 0).filter((e) => e.type === "tool").length < REVIEW_AFTER) return;
   s.seen[chatId] = chat.events.length; // marked before running: a failing review is not retried on every message
   save(s);
   try {
-    // shortcut: only engines that can run with every tool off are reviewed; add noTools to the others once tested.
+    // shortcut: only accounts that can run with every tool off are reviewed; add noTools to the others once tested.
     if (!p.noTools) throw new Error(`${p.label} cannot run without tools yet, so its chats are not reviewed`);
     let reply = "";
-    for await (const ev of p.run({ chatId: `improve-${randomUUID()}`, prompt: reviewPrompt(chat), cwd: homedir(), model: chat.model || undefined, systemPrompt: REVIEWER, noTools: true, signal: AbortSignal.timeout(180_000) })) {
+    for await (const ev of p.run({ chatId: `improve-${randomUUID()}`, prompt: reviewPrompt(chat), cwd: homedir(), model: model || undefined, systemPrompt: REVIEWER, noTools: true, signal: AbortSignal.timeout(180_000) })) {
       if (ev.type === "text") reply += ev.text;
       else if (ev.type === "error") throw new Error(ev.message);
     }

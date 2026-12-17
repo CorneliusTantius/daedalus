@@ -1,14 +1,16 @@
 import { createAgentSession, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getApiKey, getEngineConfig, getEngineEnv, type Connector, type Endpoint } from "../core/config.js";
-import { engineDir } from "../core/paths.js";
-import type { AgentEvent, Engine, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
+import { getApiKey, getAccountConfig, getAccountEnv, type Connector, type Endpoint } from "../core/config.js";
+import { accountDir } from "../core/paths.js";
+import type { AgentEvent, Account, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
 
-const agentDir = engineDir("pi");
+// "API keys": provider keys and custom endpoints (LiteLLM, OpenRouter, ...), run through the pi SDK.
+const ID = "api";
+const agentDir = accountDir(ID);
 
 // Pi extensions read process.env; apply only the keys the user configured.
-const applyEnv = () => { for (const [k, v] of Object.entries(getEngineEnv("pi"))) process.env[k] = v; };
+const applyEnv = () => { for (const [k, v] of Object.entries(getAccountEnv(ID))) process.env[k] = v; };
 
 type Disc = { base: string; ids: string[]; error?: string };
 const cache = new Map<string, { at: number; key: string; d: Disc }>();
@@ -35,7 +37,7 @@ async function discover(e: Pick<Endpoint, "baseUrl" | "apiKey" | "api">): Promis
 // Writes agentDir/models.json from the configured endpoints (cached discovery, 60s) and builds the runtime.
 async function setup() {
   applyEnv();
-  const endpoints = getEngineConfig("pi").endpoints ?? [];
+  const endpoints = getAccountConfig(ID).endpoints ?? [];
   const found = await Promise.all(endpoints.map(async (e): Promise<Disc> => {
     if (e.models?.length) return { base: e.baseUrl.replace(/\/+$/, ""), ids: e.models }; // fixed list: nothing to discover
     const key = `${e.baseUrl}\n${e.apiKey}\n${e.api}`, c = cache.get(e.name);
@@ -55,7 +57,7 @@ async function setup() {
   const modelsPath = join(agentDir, "models.json");
   writeFileSync(modelsPath, JSON.stringify({ providers }, null, 2), { mode: 0o600 });
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath });
-  for (const [id, k] of Object.entries(getEngineConfig("pi").keys ?? {})) await modelRuntime.setRuntimeApiKey(id, k);
+  for (const [id, k] of Object.entries(getAccountConfig(ID).keys ?? {})) await modelRuntime.setRuntimeApiKey(id, k);
   return { modelRuntime, errors };
 }
 
@@ -76,8 +78,8 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
       ? modelRuntime.getModel(prov, rest.join("/"))
       : (await modelRuntime.getAvailable()).find((m) => m.id === o.model);
   }
-  const key = getApiKey("pi"); // applies to the chosen model's provider, default anthropic
-  if (key && !(model && getEngineConfig("pi").endpoints?.some((e) => e.name === model.provider)))
+  const key = getApiKey(ID); // applies to the chosen model's provider, default anthropic
+  if (key && !(model && getAccountConfig(ID).endpoints?.some((e) => e.name === model.provider)))
     await modelRuntime.setRuntimeApiKey(model?.provider ?? "anthropic", key);
   const sessionDir = join(agentDir, "sessions");
   const sessionManager = o.session ? SessionManager.open(o.session, sessionDir, o.cwd) : SessionManager.create(o.cwd, sessionDir);
@@ -93,25 +95,25 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
   return session;
 }
 
-export const pi: Engine = {
-  id: "pi",
-  label: "Pi",
+export const pi: Account = {
+  id: ID,
+  label: "API keys",
   systemPrompt: "replace",
   connectors: true,
   noTools: true,
   thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"], // pi clamps per model
-  auth: { account: "Pi login" }, // keys are per provider: see catalog()
-  importSources: [{ label: "Pi login", from: ".pi/agent/auth.json", to: "auth.json" }],
+  auth: { account: "pi CLI login" }, // keys are per provider: see catalog()
+  importSources: [{ label: "pi CLI login", from: ".pi/agent/auth.json", to: "auth.json" }],
   async catalog(): Promise<CatalogEntry[]> {
     const { modelRuntime } = await setup();
-    const custom = new Set((getEngineConfig("pi").endpoints ?? []).map((e) => e.name)), keys = getEngineConfig("pi").keys ?? {};
+    const custom = new Set((getAccountConfig(ID).endpoints ?? []).map((e) => e.name)), keys = getAccountConfig(ID).keys ?? {};
     return modelRuntime.getProviders().filter((p) => !custom.has(p.id)).map((p) => {
       const st = modelRuntime.getProviderAuthStatus(p.id);
       return { id: p.id, name: p.name, configured: st.configured, source: keys[p.id] ? "key" : st.source ?? "", hasKey: !!keys[p.id] };
     }).sort((a, b) => Number(b.configured) - Number(a.configured) || a.name.localeCompare(b.name));
   },
   async testEndpoint(e: EndpointProbe) {
-    const apiKey = e.apiKey || (getEngineConfig("pi").endpoints ?? []).find((x) => x.name === e.name)?.apiKey || "";
+    const apiKey = e.apiKey || (getAccountConfig(ID).endpoints ?? []).find((x) => x.name === e.name)?.apiKey || "";
     if (!openai(e.api)) return { ok: true, message: "Saved as is. Only OpenAI-compatible endpoints can be probed." };
     const d = await discover({ baseUrl: e.baseUrl, apiKey, api: e.api });
     return d.error ? { ok: false, message: d.error } : { ok: true, message: `Reachable: ${d.ids.length} model${d.ids.length === 1 ? "" : "s"} found.` };
@@ -119,7 +121,7 @@ export const pi: Engine = {
   async models() {
     try {
       const { modelRuntime } = await setup();
-      const key = getApiKey("pi");
+      const key = getApiKey(ID);
       if (key) await modelRuntime.setRuntimeApiKey("anthropic", key);
       return (await modelRuntime.getAvailable()).map((m) => ({ id: `${m.provider}/${m.id}`, label: `${m.name} (${m.provider})` }));
     } catch { return []; }

@@ -13,12 +13,13 @@ export type ChatEvent =
   | { type: 'learned'; text: string }
   | { type: 'done' };
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
-// A workspace: a folder ('~' = home), its engine and models, and which connectors and skills it may use (null = every enabled one); it has its own memory.
-// A role (lead, coder, reviewer...) is who does the work, shared by all workspaces; a workspace can give each role its own engine, model and thinking (overrides). An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
-export interface Workspace { id: string; name: string; path: string; provider: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
-export interface Run { provider: string; model: string; thinking: string }
+// A workspace: a folder ('~' = home), its model, and which connectors and skills it may use (null = every enabled one); it has its own memory.
+// A role (lead, coder, reviewer...) is who does the work, shared by all workspaces; a workspace can give each role its own model and thinking (overrides). An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
+export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
+// model: a model reference, "<account>:<model id>" (empty model id = the account's default)
+export interface Run { model: string; thinking: string }
 export interface Role { id: string; name: string; description: string; systemPrompt: string }
-export interface Agent { id: string; name: string; description: string; workspace: string; role: string; provider: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
+export interface Agent { id: string; name: string; description: string; workspace: string; role: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
 export interface Settings { roles: Role[]; workspaces: Workspace[]; defaultWorkspace: string; defaultAgent: string; agents: Agent[] }
 
 // UI state only; the backend owns everything authoritative.
@@ -28,9 +29,11 @@ export const events = signal<ChatEvent[]>([]);
 export const running = signal(false);
 export const conn = signal<'connecting' | 'open' | 'disconnected'>('connecting');
 export const settings = signal<Settings>({ roles: [], workspaces: [], defaultWorkspace: '', defaultAgent: '', agents: [] });
-export interface Engine { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
-export const engines = signal<Engine[]>([]);
-export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>({});
+export interface Account { id: string; label: string; hasKey?: boolean; thinkingLevels: string[]; connectors: boolean; systemPrompt: "replace" | "prepend"; env: Record<string, string>; auth: { account?: string; key?: { label: string; hint: string } }; hasCatalog: boolean; subKeys: number; canProbe: boolean; endpoints?: { name: string; baseUrl: string; hasKey: boolean; api: string; headers: Record<string, string>; models: string[] }[]; login?: null | { loggedIn: boolean }; import: { found: { label: string; from: string }[]; imported: boolean } }
+export const accounts = signal<Account[]>([]);
+export const accountOf = (ref: string) => { const i = ref.indexOf(':'); return accounts.value.find((a) => a.id === ref.slice(0, i)); };
+export const modelOf = (ref: string) => ref.slice(ref.indexOf(':') + 1);
+export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; model?: string; thinking?: string }>({});
 export const settingsTab = signal('');
 export const drawer = signal(false);
 export const modalOpen = signal(false);
@@ -103,9 +106,9 @@ export async function openChat(id: string) {
   es?.close();
   clearTimeout(retry);
   chatId.value = id; // the old chat stays on screen until the new one arrives, then they swap together
-  const c = await api<{ events: ChatEvent[]; running: boolean; agent?: { id: string; name: string }; provider?: string; model?: string; thinking?: string }>(`/chats/${id}`);
+  const c = await api<{ events: ChatEvent[]; running: boolean; agent?: { id: string; name: string }; model?: string; thinking?: string }>(`/chats/${id}`);
   if (chatId.value !== id) return;
-  chatMeta.value = { id, agent: c.agent, provider: c.provider, model: c.model, thinking: c.thinking };
+  chatMeta.value = { id, agent: c.agent, model: c.model, thinking: c.thinking };
   events.value = c.events;
   running.value = c.running;
   stream(id);
@@ -144,8 +147,8 @@ export const booted = signal(false);
 
 export async function init() {
   try {
-    const [, s, p, c, k, mem, rt, oa, tk] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/engines'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks')]);
-    settings.value = s; engines.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa; tasks.value = tk;
+    const [, s, p, c, k, mem, rt, oa, tk] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/accounts'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks')]);
+    settings.value = s; accounts.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa; tasks.value = tk;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
     if (!poll) poll = setInterval(() => { if (document.hidden) return; refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
     // the board changes on its own while agents hand cards on, so it refreshes faster
@@ -170,17 +173,20 @@ export async function send(prompt: string) {
 export const stop = () => chatId.value && api(`/chats/${chatId.value}/stop`, 'POST').catch(() => {});
 
 export async function importLogin(id: string) {
-  await api(`/engines/${id}/import`, 'POST', {});
-  engines.value = await api<Engine[]>('/engines');
+  await api(`/accounts/${id}/import`, 'POST', {});
+  accounts.value = await api<Account[]>('/accounts');
 }
 
 export async function setApiKey(id: string, apiKey: string) {
-  await api(`/engines/${id}`, 'PUT', { apiKey });
-  engines.value = await api<Engine[]>('/engines');
+  await api(`/accounts/${id}`, 'PUT', { apiKey });
+  accounts.value = await api<Account[]>('/accounts');
 }
 
 export const loadModels = (id: string) =>
-  api<{ models: { id: string; label: string }[]; error?: string }>(`/engines/${id}/models`);
+  api<{ models: { id: string; label: string }[]; error?: string }>(`/accounts/${id}/models`);
+// every model of every connected account
+export interface ModelRef { ref: string; label: string; account: string; accountLabel: string }
+export const loadAllModels = () => api<ModelRef[]>('/models');
 
 export function ago(t: number) {
   const s = Math.max(0, (Date.now() - t) / 1000);
@@ -190,8 +196,8 @@ export function ago(t: number) {
   return Math.floor(s / 86400) + 'd';
 }
 
-export async function reloadEngines() {
-  engines.value = await api<Engine[]>('/engines');
+export async function reloadAccounts() {
+  accounts.value = await api<Account[]>('/accounts');
 }
 
 export async function saveSkills(list: Skill[]) {
@@ -211,7 +217,7 @@ export async function saveSettings(s: Pick<Settings, 'roles' | 'workspaces' | 'd
 
 export interface EndpointBody { name: string; baseUrl: string; apiKey: string; api: string; headers: Record<string, string>; models: string[] }
 export async function saveProviderConfig(id: string, env: Record<string, string>, endpoints?: EndpointBody[]) {
-  await api(`/engines/${id}/config`, 'PUT', endpoints ? { env, endpoints } : { env });
+  await api(`/accounts/${id}/config`, 'PUT', endpoints ? { env, endpoints } : { env });
 }
 
 // Group consecutive text events into one bubble.
@@ -231,19 +237,19 @@ export const items = computed<Item[]>(() => {
   return out;
 });
 
-export const startLogin = (id: string) => api<{ url: string; code?: string }>(`/engines/${id}/login`, 'POST', {});
-export const submitLoginCode = (id: string, code: string) => api(`/engines/${id}/login/code`, 'POST', { code });
-export const cancelLogin = (id: string) => api(`/engines/${id}/login`, 'DELETE');
-export async function logoutEngine(id: string) {
-  await api(`/engines/${id}/logout`, 'POST', {});
-  await reloadEngines();
+export const startLogin = (id: string) => api<{ url: string; code?: string }>(`/accounts/${id}/login`, 'POST', {});
+export const submitLoginCode = (id: string, code: string) => api(`/accounts/${id}/login/code`, 'POST', { code });
+export const cancelLogin = (id: string) => api(`/accounts/${id}/login`, 'DELETE');
+export async function logoutAccount(id: string) {
+  await api(`/accounts/${id}/logout`, 'POST', {});
+  await reloadAccounts();
 }
 
 export interface CatalogEntry { id: string; name: string; configured: boolean; source: string; hasKey: boolean }
-export const loadCatalog = (id: string) => api<CatalogEntry[]>(`/engines/${id}/catalog`);
-export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/engines/${id}/keys/${encodeURIComponent(sub)}`, 'PUT', { apiKey });
+export const loadCatalog = (id: string) => api<CatalogEntry[]>(`/accounts/${id}/catalog`);
+export const setSubKey = (id: string, sub: string, apiKey: string) => api(`/accounts/${id}/keys/${encodeURIComponent(sub)}`, 'PUT', { apiKey });
 export const probeEndpoint = (id: string, body: { name: string; baseUrl: string; apiKey: string; api: string }) =>
-  api<{ ok: boolean; message: string }>(`/engines/${id}/test`, 'POST', body);
+  api<{ ok: boolean; message: string }>(`/accounts/${id}/test`, 'POST', body);
 
 // Memory belongs to one workspace; memoryWs is the one the Memory screen shows.
 export const memoryWs = signal('');

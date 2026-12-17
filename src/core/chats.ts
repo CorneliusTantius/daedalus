@@ -2,17 +2,18 @@ import { appendFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { defaultAgent, enabledConnectors, expandPath, loadConfig } from "./config.js";
+import { defaultAgent, enabledConnectors, expandPath, loadConfig, splitRef } from "./config.js";
 import { withSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
 import { nameChat } from "../features/title.js";
 import { noteSkillUse } from "../features/skills.js";
 import { withOAuth } from "../features/oauth.js";
 import { dataDir } from "./paths.js";
-import { getEngine } from "../engines/registry.js";
-import type { AgentEvent, Engine } from "../engines/types.js";
+import { getAccount } from "../accounts/registry.js";
+import type { AgentEvent, Account } from "../accounts/types.js";
 
-export type Meta = { type: "meta"; id: string; provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
+// model: a model reference ("<account>:<model id>")
+export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string; createdAt: number };
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
@@ -24,11 +25,10 @@ const dir = () => dataDir("chats");
 const fileOf = (id: string) => join(dir(), `${id}.jsonl`);
 const cache = new Map<string, Chat>();
 
-// Overridable so tests can inject a stub provider without touching the registry.
-let resolve: (id: string) => Engine | undefined = getEngine;
-export const engineFor = (id: string) => resolve(id);
-export const hasEngine = (id: string) => !!resolve(id);
-export const setEngineResolver = (f: typeof resolve) => { resolve = f; };
+// Overridable so tests can inject a stub account without touching the registry.
+let resolve: (id: string) => Account | undefined = getAccount;
+export const accountFor = (id: string) => resolve(id);
+export const setAccountResolver = (f: typeof resolve) => { resolve = f; };
 
 const load = (id: string): Chat | undefined => {
   if (!validId(id)) return;
@@ -48,8 +48,8 @@ const load = (id: string): Chat | undefined => {
   return chat;
 };
 
-export const createChat = (o: { provider: string; model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string }) => {
-  const meta: Meta = { type: "meta", id: randomUUID(), provider: o.provider, model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now() };
+export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent?: { id: string; name: string }; cwd: string }) => {
+  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now() };
   writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
   cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
   return meta.id;
@@ -65,9 +65,9 @@ export const agentCwd = (agentId?: string) => {
 export const newAgentChat = (agentId?: string, cwd?: string) => {
   const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
   if (!agent) throw new Error("unknown agent");
-  if (!hasEngine(agent.provider)) throw new Error(`workspace "${agent.workspace}" uses an unknown engine`);
-  const { provider, model, thinking, systemPrompt } = agent;
-  return createChat({ provider, model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd) });
+  if (!resolve(splitRef(agent.model).account)) throw new Error(`workspace "${agent.workspace}" has no model picked, or its account is gone`);
+  const { model, thinking, systemPrompt } = agent;
+  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd) });
 };
 
 const titleOf = (c: Chat) => {
@@ -92,7 +92,7 @@ export const listChats = () => {
 
 export const getChat = (id: string) => {
   const c = load(id);
-  return c && { id, agent: agentOf(c.meta), provider: c.meta.provider, model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
+  return c && { id, agent: agentOf(c.meta), model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
 };
 
 const push = (c: Chat, ev: ChatEvent) => {
@@ -105,7 +105,7 @@ const push = (c: Chat, ev: ChatEvent) => {
 // what the web chat can draw beyond Markdown
 const CHAT_UI = "The chat draws ```mermaid blocks as diagrams. When you ask the user to pick between a few answers, end the reply with a ```choices block, one short answer per line (at most 6): each becomes a button that sends that line back to you.";
 
-// not every engine can put $DAEDALUS_CHAT in the agent's shell, so the prompt says it too
+// not every account can put $DAEDALUS_CHAT in the agent's shell, so the prompt says it too
 const chatRef = (id: string) => `This chat's id is ${id}; use it wherever $DAEDALUS_CHAT is asked for.`;
 
 // A run that makes this many tool calls is paused and handed back to the user, who can send it on again.
@@ -121,29 +121,29 @@ let afterRun: (id: string) => void = () => {};
 export const onRunDone = (f: typeof afterRun) => { afterRun = f; };
 
 /** Appends the user message and starts the run in the background. Returns an error string, if any. */
-export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "badprovider" | undefined => {
+export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "badaccount" | undefined => {
   const c = load(id);
   if (!c) return "notfound";
   if (c.run) return "busy";
-  const p = resolve(c.meta.provider);
-  if (!p) return "badprovider";
+  const { account, model } = splitRef(c.meta.model), p = resolve(account);
+  if (!p) return "badaccount";
   const ac = (c.run = new AbortController());
   const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent?.id); // live, so editing a workspace's access applies to its existing chats
   const ws = agent?.workspace ?? cfg.defaultWorkspace;
   push(c, { type: "user", text: prompt });
   // a new chat is named from its first message, on the side; task and routine chats already have a name
-  // shortcut: engines that cannot run without tools (OpenCode) keep the first line as the name.
-  if (!c.title && c.events.length === 1 && p.noTools) void nameChat(p, c.meta.model, prompt)
+  // shortcut: an account that cannot run without tools would keep the first line as the name.
+  if (!c.title && c.events.length === 1 && p.noTools) void nameChat(p, model, prompt)
     .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
     .catch((e) => console.error("naming the chat failed:", e));
   const memory = memoryUpdate(ws, c.seen, !!c.session);
   let calls = 0, paused = false, stalled = false;
-  const idle = setTimeout(() => { stalled = true; ac.abort(); }, IDLE_MS); // an engine that goes quiet must not hold the chat forever
+  const idle = setTimeout(() => { stalled = true; ac.abort(); }, IDLE_MS); // a run that goes quiet must not hold the chat forever
   void (async () => {
     try {
       for (let attempt = 0; ; attempt++) {
         let got = false, retry = false;
-        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: c.meta.model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
           idle.refresh();
           if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again

@@ -6,14 +6,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync,
 import { execSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { DATA, ENGINES, engineDir } from "./core/paths.js";
+import { DATA, ACCOUNTS, accountDir } from "./core/paths.js";
 
-import { setEngineResolver } from "./core/chats.js";
+import { setAccountResolver } from "./core/chats.js";
 import { cleanTitle } from "./features/title.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
 import { signOut, withOAuth } from "./features/oauth.js";
-import { sharedLoginEnv } from "./engines/claude-login.js";
+import { sharedLoginEnv } from "./accounts/claude-login.js";
 import { applySuggestions, parseSuggestions, reviewPrompt } from "./features/improve.js";
 import { curateSkills, markMade, noteSkillUse } from "./features/skills.js";
 import { cleanup, listRepos, prepare } from "./features/worktrees.js";
@@ -22,15 +22,15 @@ import { splitChoices } from "../web/src/choices.js";
 import { splitBlocks } from "../web/src/blocks.js";
 import { groupOpen } from "../web/src/groups.js";
 import { sortAgents } from "../web/src/order.js";
-import type { Engine } from "./engines/types.js";
-import { pi } from "./engines/pi.js";
+import type { Account } from "./accounts/types.js";
+import { pi } from "./accounts/pi.js";
 import { fileURLToPath } from "node:url";
-import { setEngineConfig } from "./core/config.js";
+import { setAccountConfig } from "./core/config.js";
 import { selectKey } from "../web/src/select.js";
 import { match } from "../web/src/palette.js";
 import { toast, toasts, dismiss } from "../web/src/toast.js";
 
-const fake: Engine = {
+const fake: Account = {
   id: "fake", label: "Fake", auth: {}, systemPrompt: "replace", connectors: false,
   async *run({ prompt, signal, systemPrompt }) {
     if (prompt === "id?") { yield { type: "text", text: systemPrompt ?? "" }; return; }
@@ -44,7 +44,7 @@ const fake: Engine = {
   },
 };
 let flaked = 0;
-setEngineResolver(() => fake); // chats now come from the default agent, so the stub answers for any provider id
+setAccountResolver(() => fake); // chats now come from the default agent, so the stub answers for any account id
 
 const srv = createServer(handler).listen(0, "127.0.0.1");
 await new Promise((r) => srv.once("listening", r));
@@ -57,7 +57,7 @@ const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c
 
 // a transient error before anything happened is retried; a run of 100 tool calls is paused with a way to go on
 {
-  const { id: f } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+  const { id: f } = await (await call("/api/chats", "POST", {})).json();
   await call(`/api/chats/${f}/messages`, "POST", { prompt: "flaky" });
   const r = await waitIdle(f);
   assert.ok(r.events.some((e: { text?: string }) => e.text === "hi flaky") && !r.events.some((e: { type: string }) => e.type === "error"));
@@ -84,7 +84,7 @@ signOut("none");
 assert.ok(existsSync(join(DATA, "oauth.json")));
 
 // run persists to jsonl
-const { id } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+const { id } = await (await call("/api/chats", "POST", {})).json();
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "" })).status, 400);
 assert.equal((await call(`/api/chats/${id}/messages`, "POST", { prompt: "yo" })).status, 202);
 const c = await waitIdle(id);
@@ -102,7 +102,7 @@ assert.ok(buf.replace(": open\n\n", "").startsWith("id: 2\n") && !buf.includes("
 await reader.cancel();
 
 // stop aborts, 409 while running
-const { id: id2 } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+const { id: id2 } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${id2}/messages`, "POST", { prompt: "slow" });
 assert.equal((await call(`/api/chats/${id2}/messages`, "POST", { prompt: "x" })).status, 409);
 await call(`/api/chats/${id2}/stop`, "POST");
@@ -112,12 +112,12 @@ assert.equal(c2.events.at(-1).type, "done");
 assert.equal(cleanTitle('Title: "Fix login bug."\nSure!'), "Fix login bug");
 assert.equal(cleanTitle("Sure, I can help you with fixing that login bug today"), "");
 let named = 0;
-setEngineResolver(() => ({ ...fake, noTools: true, run: (o) => (o.chatId.startsWith("name-") && o.noTools ? (async function* () { named++; yield { type: "text" as const, text: "Fix Login Bug." }; })() : fake.run(o)) }));
-const { id: id3 } = await (await call("/api/chats", "POST", { provider: "fake" })).json();
+setAccountResolver(() => ({ ...fake, noTools: true, run: (o) => (o.chatId.startsWith("name-") && o.noTools ? (async function* () { named++; yield { type: "text" as const, text: "Fix Login Bug." }; })() : fake.run(o)) }));
+const { id: id3 } = await (await call("/api/chats", "POST", {})).json();
 for (const prompt of ["please fix the login bug", "thanks"]) { await call(`/api/chats/${id3}/messages`, "POST", { prompt }); await waitIdle(id3); }
 assert.equal((await (await call(`/api/chats/${id3}`)).json()).title, "Fix Login Bug");
 assert.equal(named, 1);
-setEngineResolver(() => fake);
+setAccountResolver(() => fake);
 // rename + delete
 assert.equal((await call(`/api/chats/${id}`, "PATCH", { title: "Custom" })).status, 200);
 assert.equal((await (await call(`/api/chats/${id}`)).json()).title, "Custom");
@@ -126,14 +126,16 @@ assert.equal((await call(`/api/chats/${id}`)).status, 200);
 assert.equal((await call(`/api/chats/${id}`, "DELETE")).status, 204);
 assert.equal((await call(`/api/chats/${id}`)).status, 404);
 assert.equal((await call(`/api/chats/${id2}`, "DELETE")).status, 204);
-const provs = await (await call("/api/engines")).json();
+const provs = await (await call("/api/accounts")).json();
+assert.deepEqual(provs.map((x: { id: string }) => x.id), ["claude", "chatgpt", "copilot", "api"]);
+assert.ok(Array.isArray(await (await call("/api/models")).json()));
 assert.ok(provs.every((x: { hasKey: boolean }) => typeof x.hasKey === "boolean"));
-assert.deepEqual((await (await call(`/api/engines/${provs[0].id}/models`)).json()).models.constructor, Array);
+assert.deepEqual((await (await call(`/api/accounts/${provs[0].id}/models`)).json()).models.constructor, Array);
 // Claude shows signed in only while its credentials can still work, not just because the file exists
-const creds = join(engineDir("claude"), ".credentials.json");
+const creds = join(accountDir("claude"), ".credentials.json");
 const claudeSignedIn = async (o?: object) => {
   writeFileSync(creds, o ? JSON.stringify({ claudeAiOauth: o }) : "{}");
-  return (await (await call("/api/engines")).json()).find((x: { id: string }) => x.id === "claude").login.loggedIn;
+  return (await (await call("/api/accounts")).json()).find((x: { id: string }) => x.id === "claude").login.loggedIn;
 };
 const past = 1000, future = Date.now() + 3_600_000;
 assert.equal(await claudeSignedIn({ accessToken: "a", expiresAt: past, refreshToken: "r", refreshTokenExpiresAt: future }), true);
@@ -357,9 +359,10 @@ assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path:
 assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);
 // a role can use its own model/thinking in one workspace; a bad thinking level is refused
 const ov = (o: object) => call("/api/settings", "PUT", { workspaces: [{ ...work, overrides: { reviewer: o } }, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] });
-assert.equal((await ov({ provider: "", model: "big-model", thinking: "" })).status, 200);
-assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "work-reviewer").model, "big-model");
-assert.equal((await ov({ provider: "", model: "", thinking: "nope" })).status, 400);
+assert.equal((await ov({ model: "claude:big-model", thinking: "" })).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "work-reviewer").model, "claude:big-model");
+assert.equal((await ov({ model: "", thinking: "nope" })).status, 400);
+assert.equal((await ov({ model: "nope:big-model", thinking: "" })).status, 400);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [work, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
 assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at work\n" })).status, 200);
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
@@ -400,15 +403,15 @@ tokenSrv.close();
 
 // an imported Claude login is shared with the user's own file, never copied: two copies would sign each other out
 const own = join(homedir(), ".claude", ".credentials.json");
-const ours = join(ENGINES, "claude", ".credentials.json");
+const ours = join(ACCOUNTS, "claude", ".credentials.json");
 mkdirSync(join(homedir(), ".claude"));
 writeFileSync(own, "one");
-mkdirSync(join(ENGINES, "claude"), { recursive: true });
+mkdirSync(join(ACCOUNTS, "claude"), { recursive: true });
 writeFileSync(ours, "old copy"); // left by an earlier import
-for (let i = 0; i < 2; i++) assert.equal((await call("/api/engines/claude/import", "POST", {})).status, 200); // and again: re-import
+for (let i = 0; i < 2; i++) assert.equal((await call("/api/accounts/claude/import", "POST", {})).status, 200); // and again: re-import
 assert.equal(readlinkSync(ours), own);
 assert.deepEqual(sharedLoginEnv(), { CLAUDE_SECURESTORAGE_CONFIG_DIR: join(homedir(), ".claude") });
-assert.equal((await call("/api/engines/claude/logout", "POST", {})).status, 200);
+assert.equal((await call("/api/accounts/claude/logout", "POST", {})).status, 200);
 assert.ok(!existsSync(ours));
 assert.equal(readFileSync(own, "utf8"), "one"); // logging out here leaves Claude Code signed in
 assert.deepEqual(sharedLoginEnv(), {});
@@ -482,7 +485,7 @@ assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: f
 // sidebar groups: only the default agent's starts open; a toggle by hand wins, even if the default changes
 assert.equal(groupOpen(new Map(), "coder"), true);
 assert.equal(groupOpen(new Map([["coder", false]]), "coder"), false);
-// every engine's agent is told its chat id, so the cards it makes can report back
+// every account's agent is told its chat id, so the cards it makes can report back
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
 assert.ok((await waitIdle(who)).events.some((e: { text?: string }) => e.text?.includes(`This chat's id is ${who};`)));
@@ -502,7 +505,7 @@ const llm = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +=
   res.end("data: [DONE]\n\n");
 }); }).listen(0, "127.0.0.1");
 await new Promise((r) => llm.once("listening", r));
-setEngineConfig("pi", { endpoints: [{ name: "fk", baseUrl: `http://127.0.0.1:${(llm.address() as { port: number }).port}/v1`, apiKey: "k", api: "openai-completions" }] });
+setAccountConfig("api", { endpoints: [{ name: "fk", baseUrl: `http://127.0.0.1:${(llm.address() as { port: number }).port}/v1`, apiKey: "k", api: "openai-completions" }] });
 const mark = join(DATA, "mcp-exit");
 const fakeConnector = { id: "fake-svc", name: "f", enabled: true, type: "stdio" as const, command: process.execPath, args: [fileURLToPath(new URL("./smoke-mcp.mjs", import.meta.url))], env: { MARK: mark }, url: "", headers: {} };
 for await (const ev of pi.run({ chatId: "p", prompt: "ping it", cwd: DATA, model: "fk/m", systemPrompt: "x", signal: new AbortController().signal, connectors: [fakeConnector] })) assert.notEqual(ev.type, "error");

@@ -4,7 +4,7 @@ import { loadConfig, saveDisabledSkills } from "../core/config.js";
 import { DATA, dataDir } from "../core/paths.js";
 
 // A skill is ~/.daedalus/data/skills/<id>/SKILL.md (frontmatter: name, description; then instructions). Extra files in the folder are the skill's own.
-// Engine-independent on purpose: the agent only sees an index in its system prompt and reads SKILL.md with its shell when a task matches.
+// Account-independent on purpose: the agent only sees an index in its system prompt and reads SKILL.md with its shell when a task matches.
 export interface Skill { id: string; description: string; body: string; enabled: boolean }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
