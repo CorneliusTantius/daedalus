@@ -136,6 +136,7 @@ export const pi: Engine = {
       unsub = s.subscribe((e) => {
         if (e.type === "message_update" && e.assistantMessageEvent.type === "text_delta")
           push({ type: "text", text: e.assistantMessageEvent.delta });
+        else if (e.type === "compaction_end" && e.result && !e.aborted) push({ type: "compacted" }); // pi compacts by itself as the window fills
         else if (e.type === "tool_execution_start")
           push({ type: "tool", name: e.toolName, detail: JSON.stringify(e.args)?.slice(0, 200) });
       });
@@ -144,6 +145,8 @@ export const pi: Engine = {
         .catch((err) => push({ type: "error", message: String(err?.message ?? err) }))
         .finally(() => {
           finished = true;
+          const u = s.getContextUsage();
+          if (u?.tokens && u.contextWindow) push({ type: "context", used: u.tokens, window: u.contextWindow });
           const f = s.sessionFile;
           if (f && f !== o.session) push({ type: "session", id: f });
           push({ type: "done" });
