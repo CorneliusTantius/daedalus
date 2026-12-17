@@ -177,3 +177,5 @@ dialog.palette .pin input{width:auto;height:auto;padding:0;background:none;borde
 .blk-steps li.done span{background:var(--acc);border-color:var(--acc)}
 .blk-steps li.done{color:var(--mute)}
 .blk-steps li.doing span{border-color:var(--acc);box-shadow:var(--glow)}
+
+.earlier{align-self:center;margin-bottom:.5rem}

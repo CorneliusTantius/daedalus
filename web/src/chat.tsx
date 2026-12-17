@@ -141,9 +141,11 @@ function Log() {
   // Per reply: everything folds into one collapsible (tool calls and the agent's running commentary) except its last text, the answer, which shows below it.
   // While the reply is still running, text followed by more tool calls is not the answer yet.
   const groups: (Item | Item[])[] = [];
+  let lastStart = 0; // where the newest exchange starts in groups
   for (let from = 0; from < list.length;) {
     let to = list.findIndex((i, k) => k > from && i.kind === 'user'); if (to < 0) to = list.length;
     const seg = list.slice(from, to), live = running.value && to === list.length;
+    lastStart = groups.length;
     let ans = seg.findLastIndex((i) => i.kind === 'bot');
     if (live && seg.findLastIndex((i) => i.kind === 'tool') > ans) ans = -1;
     const fold = seg.filter((i, k) => k !== ans && (i.kind === 'tool' || i.kind === 'bot'));
@@ -153,6 +155,9 @@ function Log() {
     groups.push(...seg.filter((i, k) => k === ans || !['tool', 'bot', 'user'].includes(i.kind)));
     from = to;
   }
+  const [all, setAll] = useState(false); // older exchanges stay hidden until asked for
+  useEffect(() => setAll(false), [chatId.value]);
+  const shown = all ? groups : groups.slice(lastStart);
   const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
   useLayoutEffect(follow, [list, chatId.value]);
   const lastUser = list.findLastIndex((i) => i.kind === 'user');
@@ -162,7 +167,8 @@ function Log() {
       <div class="log" ref={ref} role="log" aria-live="polite" aria-label="Conversation"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!stick.current); }}>
         {!list.length && <Launch />}
-        {groups.map((g) => {
+        {lastStart > 0 && !all && <button class="clink earlier" type="button" onClick={() => setAll(true)}>Show earlier messages</button>}
+        {shown.map((g) => {
           if (!Array.isArray(g)) {
             if (g.kind === 'bot') return <Bot text={g.text} open={!running.value && list.indexOf(g) > lastUser} drawn={follow} />;
             if (g.kind === 'user') return <div class="msg user">{g.text}</div>;
