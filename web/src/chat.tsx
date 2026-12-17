@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, stop, tasks, type Item, type Task } from './state';
+import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -52,36 +52,56 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
   );
 }
 
-// What shows in a chat with no messages yet: what needs you, and where you left off.
+// What shows in a chat with no messages yet: a mission-control home (what needs you, what runs, where you left off).
 function Launch() {
+  const m = chatMeta.value;
+  const agent = settings.value.agents.find((a) => a.id === m.agent?.id);
+  const ws = settings.value.workspaces.find((w) => w.id === agent?.workspace)?.name;
+  const engine = engines.value.find((p) => p.id === m.provider)?.label ?? m.provider;
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const busy = chats.value.filter((c) => c.running).length;
   // Cards waiting for you: in review, or failed. Newest activity first (last comment, else creation).
   const last = (t: Task) => t.comments[t.comments.length - 1];
   const needs = tasks.value.filter((t) => t.lane === 'review' || t.error).sort((a, b) => (last(b)?.at ?? b.createdAt) - (last(a)?.at ?? a.createdAt));
-  const recent = chats.value.filter((c) => c.id !== chatId.value && c.title).slice(0, 4);
+  // A running chat usually owns a working card: take the larger count rather than adding them.
+  const working = Math.max(busy, tasks.value.filter((t) => t.lane === 'working').length);
+  const recent = chats.value.filter((c) => c.id !== chatId.value && c.title).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
   return (
-    <div class="launch">
-      <div class="mark" aria-hidden="true"><Icon n="logo" /></div>
-      <h2>What are we building?</h2>
-      <p class="hint">{chatMeta.value.agent?.name ?? 'Daedalus'} is ready.</p>
-      {busy > 0 && <div class="tiles"><div class="tile live"><b>{busy}</b><span>running now</span></div></div>}
-      {needs.length > 0 && <div class="needs">
-        <div class="hint">Needs you</div>
-        <ul class="recent" aria-label="Needs you">
-          {needs.map((t) => <li><button type="button" onClick={() => go('tasks')}>
-            <span class="col">
-              <span class="line"><span class="t">{t.title}</span><span class="hint">{agentLabel(t.agent)}</span></span>
-              <span class={t.error ? 'sub err' : 'sub hint'}>{t.error ?? last(t)?.text.slice(0, 140)}</span>
+    <div class="home-wrap">
+      <div class="home-head">
+        <span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>
+        <div class="home-title">
+          <h2><span class="home-prompt" aria-hidden="true">&gt;</span>{greet}, ready.</h2>
+          <p class="home-meta">{[ws, agent?.name ?? m.agent?.name, engine].filter(Boolean).join(' · ') || 'Daedalus'}</p>
+        </div>
+      </div>
+      <div class="home-stats">
+        <button type="button" class={'home-stat hud' + (needs.length ? ' warn' : '')} onClick={() => go('tasks')}><b>{needs.length}</b><span>needs you</span></button>
+        <button type="button" class={'home-stat hud' + (working ? ' hot' : '')} onClick={() => go('tasks')}><b>{working}</b><span>working</span></button>
+        <div class="home-stat hud"><b>{chats.value.length}</b><span>chats</span></div>
+      </div>
+      {needs.length > 0 && <section>
+        <h3 class="tag home-sec">Needs you</h3>
+        <ul class="home-list" aria-label="Needs you">
+          {needs.map((t) => <li><button type="button" class="home-row warn" onClick={() => go('tasks')}>
+            <span class="home-main">
+              <span class="home-line"><span class="t">{t.title}</span><span class="hint">{agentLabel(t.agent)}</span></span>
+              <span class={t.error ? 'home-sub err' : 'home-sub'}>{t.error ?? last(t)?.text.slice(0, 140)}</span>
             </span>
           </button></li>)}
         </ul>
-      </div>}
-      {recent.length > 0 && <ul class="recent" aria-label="Recent chats">
-        {recent.map((c) => <li><button type="button" onClick={() => openChat(c.id)}>
-          {c.running && <span class="dot" role="img" aria-label="running" />}
-          <span class="t">{c.title}</span><span class="hint">{c.agent.name} · {ago(c.updatedAt)}</span>
-        </button></li>)}
-      </ul>}
+      </section>}
+      {recent.length > 0 && <section>
+        <h3 class="tag home-sec">Jump back in</h3>
+        <ul class="home-list" aria-label="Recent chats">
+          {recent.map((c) => <li><button type="button" class="home-row" onClick={() => openChat(c.id)}>
+            {c.running ? <span class="dot" role="img" aria-label="running" /> : <span class="home-pad" aria-hidden="true" />}
+            <span class="t">{c.title}</span><span class="hint">{c.agent.name} · {ago(c.updatedAt)}</span>
+          </button></li>)}
+        </ul>
+      </section>}
+      <p class="home-keys"><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}</kbd> <kbd>K</kbd> <span class="hint">jump anywhere</span></p>
     </div>
   );
 }

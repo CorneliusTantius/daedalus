@@ -4,8 +4,16 @@
 .board-page>h2{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:0;padding:1rem 1.25rem;border-bottom:1px solid var(--line);font-size:1.15rem}
 .tlist{flex:1;min-height:0;overflow-y:auto;padding:1rem 1.25rem 2rem;display:flex;flex-direction:column;gap:1.5rem;max-width:56rem;width:100%}
 .tgroup ul{list-style:none;margin:.4rem 0 0;padding:0}
-.trow{position:relative;display:flex;align-items:center;gap:.75rem;border-top:1px solid var(--line)}
-.trow.busy::before{content:"";position:absolute;left:-.6rem;top:.6rem;bottom:.6rem;width:2px;border-radius:2px;background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
+.tcount{margin-left:.35rem;color:var(--fg2)}
+/* rows keep their padding at rest, so hover adds a background without shifting anything */
+.trow{position:relative;display:flex;align-items:center;gap:.75rem;padding:0 .75rem;border-top:1px solid var(--line);border-radius:var(--r);transition:background .15s,opacity .15s}
+.trow:hover,.trow:focus-within{background:var(--surface)}
+.trow.busy::before,.tgroup[data-lane="review"] .trow::before{content:"";position:absolute;left:-.6rem;top:.6rem;bottom:.6rem;width:2px;border-radius:2px}
+.trow.busy::before{background:var(--hot);animation:pulse 1.6s ease-in-out infinite}
+.tgroup[data-lane="review"] .trow::before{background:var(--warn)}
+.trow .work,.trow .chip{flex:none}
+.tgroup[data-lane="done"] .trow{opacity:.65}
+.tgroup[data-lane="done"] .trow:hover,.tgroup[data-lane="done"] .trow:focus-within{opacity:1}
 .cmain{flex:1;display:flex;flex-direction:column;gap:.2rem;align-items:stretch;min-width:0;padding:.7rem 0;background:none;border:0;color:inherit;text-align:left;cursor:pointer}
 .cmain .line{display:flex;gap:.75rem;align-items:baseline;min-width:0}
 .cmain .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
@@ -21,6 +29,8 @@
 /* card dialog: title and body on the left, a 17rem side column on the right */
 dialog.taskdlg{width:min(76rem,96vw);max-width:96vw;height:min(52rem,92vh);max-height:92vh;padding:0;overflow:hidden;border-radius:var(--r2)}
 dialog.taskdlg[open]{display:flex}
+/* .hud sets position:relative, which would unpin the modal dialog, so keep it fixed */
+dialog.taskdlg.hud{position:fixed}
 .issue{display:flex;flex-direction:column;width:100%;min-height:0}
 .ihead{display:flex;align-items:center;gap:.25rem;padding:.6rem .75rem 0 1.5rem}
 .ikey{display:flex;align-items:center;gap:var(--gap);font:500 .68rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
@@ -63,6 +73,7 @@ dialog.taskdlg button:focus-visible{box-shadow:var(--glow)}
 @media(max-width:760px){
 .board-page>h2{padding:.75rem 1rem}
 .tlist{padding:.75rem 1rem 2rem}
+.trow{gap:.5rem;padding:0 .5rem}
 .ibody{grid-template-columns:minmax(0,1fr);gap:1.25rem;padding:.75rem 1rem 1rem}
 .ititle{font-size:1.3rem}
 }

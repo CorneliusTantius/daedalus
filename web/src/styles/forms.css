@@ -3,19 +3,22 @@
 
 .page{flex:1;min-height:0;display:flex;flex-direction:column}
 .page>form,dialog.settings>form{flex:1;min-height:0;display:flex;flex-direction:column}
-.page>form>h2,dialog.settings>form>h2{margin:0;padding:1.25rem 1.75rem .75rem;font-size:1.5rem;font-weight:600;letter-spacing:-.02em}
+.page>form>h2,dialog.settings>form>h2{margin:0;padding:1.25rem 1.75rem .9rem;font-size:1.6rem;font-weight:600;letter-spacing:-.02em}
+.page>form>h2>.tag{display:block;margin-top:.4rem}
 dialog.settings>form>h2{padding:1.1rem 1.5rem .6rem;font-size:1.15rem}
-.page>form>.row,dialog.settings>form>.row{position:sticky;bottom:0;z-index:1;margin:0;padding:.75rem 1.25rem;background:var(--bg);border-top:1px solid var(--line)}
+.page>form>.row,dialog.settings>form>.row{position:sticky;bottom:0;z-index:1;margin:0;padding:.7rem 1.75rem;background:var(--bg);border-top:1px solid var(--line)}
 dialog.settings{width:min(64rem,96vw);height:min(44rem,88vh);max-width:none;padding:0;overflow:hidden}
 dialog.settings[open]{display:flex;flex-direction:column}
 
 :is(dialog,.page){
   .sbody{flex:1;min-height:0;display:flex}
   .tabs{flex:none;display:flex;flex-direction:column;gap:.2rem;width:13rem;min-height:0;overflow-y:auto;padding:.75rem;border-right:1px solid var(--line)}
-  .tabs.lister{width:17rem;gap:.5rem;padding:1rem .75rem}
+  .tabs.lister{width:18rem;gap:.5rem;padding:1rem .75rem}
   .lister ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4rem}
-  .ladd{width:100%;margin-bottom:.25rem}
-  .grp{padding:.9rem .6rem .3rem;font:500 .66rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+  .ladds{flex:none;display:flex;gap:.35rem}
+  .ladd{flex:1 1 0;min-width:0;height:2rem;padding:0 .5rem;font-size:.8rem;color:var(--fg2)}
+  .ladd .icon{width:.85rem;height:.85rem}
+  .grp{padding:.9rem .6rem .3rem}
   .tab{position:relative;display:block;width:100%;padding:.5rem .7rem;background:none;border:1px solid transparent;border-radius:var(--r);color:var(--fg2);font-size:.88rem;text-align:left;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
   .tab:hover{background:var(--surface2);color:var(--fg)}
   .tab.on{background:var(--acc-soft);color:var(--fg)}
@@ -24,7 +27,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .litem:hover{background:var(--surface)}
   .litem.on{background:var(--surface2)}
   .litem.off{opacity:.55}
-  .litem .hint{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .litem .hint{min-width:0;font:.72rem/1.4 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lt{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-weight:500;overflow-wrap:anywhere}
 
   .panel{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-y:auto;padding:1.25rem 1.75rem}
@@ -34,7 +37,10 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .phead{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
   .ptitle{margin:0;font-size:1.1rem;font-weight:600;letter-spacing:-.01em}
   .sec{display:flex;flex-direction:column;gap:.5rem;padding:1.25rem 0 1.5rem;border-top:1px solid var(--line)}
-  .sec h4{margin:0 0 .2rem;font:500 .68rem/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+  .sec h4{margin:0 0 .2rem}
+  .mhdr{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem .75rem;margin-bottom:.75rem}
+  .mhdr .wspick{flex:0 1 16rem;width:auto;min-width:10rem}
+  .mhdr .hint{margin-left:auto;font:500 .68rem/1.4 var(--mono);letter-spacing:.08em;font-variant-numeric:tabular-nums}
   .sec .hint{margin:0}
 
   .sec.danger h4{color:var(--err)}
@@ -42,9 +48,9 @@ dialog.settings[open]{display:flex;flex-direction:column}
   input:not([type=checkbox],[type=radio]),textarea,.sel{width:100%;min-width:0;height:var(--ctl);padding:0 .7rem;background:var(--bg);border:1px solid var(--line2);border-radius:var(--r);font-size:.9rem;outline:none;transition:border-color .15s,box-shadow .15s}
   textarea{height:auto;min-height:5rem;padding:.6rem .75rem;line-height:1.5;resize:vertical}
   textarea.mono{font:.84rem/1.6 var(--mono)}
-  textarea.memory{min-height:62vh}
+  textarea.memory{min-height:62vh;font:13px/1.7 var(--mono)}
   :is(input:not([type=checkbox],[type=radio]),textarea,.sel):disabled{opacity:.5;cursor:default}
-  :is(input:not([type=checkbox],[type=radio]),textarea,.sel):focus{border-color:var(--acc);box-shadow:var(--glow)}
+  :is(input:not([type=checkbox],[type=radio]),textarea,.sel):focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
   .sel{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;cursor:pointer}
   .sel span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sel .icon{color:var(--mute);transform:rotate(90deg)}
@@ -59,7 +65,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .switch input::after{content:"";position:absolute;top:50%;left:.2rem;width:.85rem;height:.85rem;margin-top:-.425rem;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
   .switch input:checked{background:var(--acc);border-color:var(--acc)}
   .switch input:checked::after{transform:translateX(1rem);background:var(--acc-ink)}
-  .switch input:focus-visible{outline:none;box-shadow:var(--glow)}
+  .switch input:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
   input[type=checkbox]:not([role=switch]),input[type=radio]{accent-color:var(--acc);width:1rem;height:1rem;margin:0;flex:none}
 
   .wsitem{display:flex;align-items:center;gap:.6rem;flex:1;min-width:0;margin:0;padding:.5rem .7rem;font-size:.88rem;cursor:pointer}
@@ -107,7 +113,7 @@ dialog.settings[open]{display:flex;flex-direction:column}
   .sg details .sgtext{margin-top:.5rem}
   .clink{padding:0;background:none;border:0;color:var(--acc);font-size:.8rem;cursor:pointer}
   .clink:hover{text-decoration:underline}
-  .ferr{margin-right:auto;color:var(--warn)}
+  .ferr{margin-right:auto;font:500 .68rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--warn)}
 }
 
 @media (max-width:760px){
@@ -120,7 +126,9 @@ dialog.settings[open]{display:flex;flex-direction:column}
   :is(dialog,.page) .tabs>.tab{width:auto;flex:none;white-space:nowrap}
   :is(dialog,.page) .lister ul{flex-direction:row}
   :is(dialog,.page) .lister li{flex:none;width:12.5rem}
+  :is(dialog,.page) .ladds{flex:none}
   :is(dialog,.page) .ladd{width:auto;flex:none}
+  :is(dialog,.page) .mhdr .hint{margin-left:0}
   :is(dialog,.page) .panel{padding:1rem}
   :is(dialog,.page) .cols{grid-template-columns:1fr}
 }

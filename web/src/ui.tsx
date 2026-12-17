@@ -10,7 +10,7 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
 );
 
 export const Sec = ({ title, hint, danger, children }: { title: string; hint?: string; danger?: boolean; children?: ComponentChildren }) => (
-  <section class={danger ? 'sec danger' : 'sec'}><h4>{title}</h4>{hint && <p class="hint">{hint}</p>}{children}</section>
+  <section class={danger ? 'sec danger' : 'sec'}><h4 class="tag">{title}</h4>{hint && <p class="hint">{hint}</p>}{children}</section>
 );
 
 export const Field = ({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ComponentChildren }) => (
@@ -104,14 +104,16 @@ export function ListPage(p: {
   return (
     <section class="page settings" aria-labelledby={p.id + 'T'}>
       <form onSubmit={p.onSave}>
-        <h2 id={p.id + 'T'}>{p.title}</h2>
+        <h2 id={p.id + 'T'}>{p.title}<span class="tag">{p.entries.length} {p.entries.length === 1 ? 'item' : 'items'}</span></h2>
         <div class="sbody">
           <div class="tabs lister" onKeyDown={onKey}>
-            <button class="btn ladd" type="button" onClick={p.onAdd}><Icon n="plus" />{p.addLabel}</button>
-            {p.addLabel2 && p.onAdd2 && <button class="btn ladd" type="button" onClick={p.onAdd2}><Icon n="plus" />{p.addLabel2}</button>}
+            <div class="ladds">
+              <button class="btn ladd" type="button" onClick={p.onAdd}><Icon n="plus" />{p.addLabel}</button>
+              {p.addLabel2 && p.onAdd2 && <button class="btn ladd" type="button" onClick={p.onAdd2}><Icon n="plus" />{p.addLabel2}</button>}
+            </div>
             <ul aria-label={p.title}>
               {p.entries.map((x, i) => <>
-                {x.group && x.group !== p.entries[i - 1]?.group && <li class="grp" aria-hidden="true">{x.group}</li>}
+                {x.group && x.group !== p.entries[i - 1]?.group && <li class="grp tag" aria-hidden="true">{x.group}</li>}
                 <li><button type="button" id={`${p.id}-${x.key}`} class={(x.key === p.sel ? 'tab litem on' : 'tab litem') + (x.on === false ? ' off' : '')} aria-current={x.key === p.sel} onClick={() => p.setSel(x.key)}>
                   <span class="lt">{x.title}{x.badge && <span class="chip ok">{x.badge}</span>}</span>
                   {x.sub && <span class="hint">{x.sub}</span>}

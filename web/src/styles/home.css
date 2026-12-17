@@ -1,0 +1,33 @@
+/* Home (the empty chat start screen): mission control. Greeting, 3 stats, needs you, jump back in. */
+.home-wrap{margin:auto;width:min(44rem,100%);display:flex;flex-direction:column;gap:1.5rem;padding:1rem 0;min-width:0}
+.home-head{display:flex;align-items:center;gap:.75rem;min-width:0}
+.home-mark{flex:none;display:inline-flex;color:var(--acc)}
+.home-mark .icon{width:1.6rem;height:1.6rem}
+.home-title{flex:1;min-width:0}
+.home-title h2{margin:0;font-size:clamp(1.25rem,3.5vw,1.6rem);letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-prompt{margin-right:.4rem;color:var(--acc);font-family:var(--mono)}
+.home-meta{margin:.25rem 0 0;font:500 .72rem/1.4 var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.home-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.home-stat{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;min-width:0;margin:0;padding:.75rem .85rem;background:var(--surface);border:1px solid var(--line);color:inherit;font:inherit;text-align:left}
+button.home-stat{cursor:pointer}
+.home-stat b{font:600 1.6rem/1 var(--mono);letter-spacing:-.04em;color:var(--fg)}
+.home-stat span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 .66rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.home-stat.warn b{color:var(--warn)}
+.home-stat.hot b{color:var(--hot)}
+
+.home-sec{margin:0 0 .5rem}
+.home-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4rem}
+.home-row{display:flex;align-items:center;gap:.6rem;width:100%;min-width:0;margin:0;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--fg2);text-align:left;cursor:pointer;transition:transform .15s}
+.home-row:hover{transform:translateY(-2px)}
+.home-row.warn{border-left:2px solid var(--warn)}
+.home-row .t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.home-row .hint{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-row .dot,.home-pad{flex:none}
+.home-pad{width:7px}
+.home-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.15rem}
+.home-line{display:flex;align-items:baseline;gap:.6rem;min-width:0}
+.home-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:var(--mute)}
+.home-sub.err{color:var(--err)}
+
+.home-keys{margin:0;text-align:center}

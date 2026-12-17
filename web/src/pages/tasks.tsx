@@ -22,14 +22,14 @@ export function TasksPage() {
       <h2 id="taskT">Tasks<button class="btn" type="button" onClick={() => setAdding(true)}><Icon n="plus" />New task</button></h2>
       <div class="tlist">
         {adding && <AddBox done={() => setAdding(false)} />}
-        {none && <p class="hint">Nothing yet. Ask Daedalus in a chat, or add one here.</p>}
+        {none && <div class="empty"><Icon n="kanban" /><div class="hint">Nothing yet. Ask Daedalus in a chat, or add one here.</div></div>}
         {groups.map(([lane, label]) => {
           const list = tasks.value.filter((t) => t.lane === lane).reverse();
           if (!list.length) return null;
           const shown = lane === 'done' && !all ? list.slice(0, 5) : list;
           return (
             <div class="tgroup" data-lane={lane}>
-              <div class="hint">{label} · {list.length}</div>
+              <div class="tag">{label} <span class="tcount">{list.length}</span></div>
               <ul aria-label={label}>{shown.map((t) => <Row t={t} edit={() => setEdit(t)} approve={() => approve(t)} />)}</ul>
               {lane === 'done' && list.length > 5 && !all && <button class="clink" type="button" onClick={() => setAll(true)}>Show all {list.length}</button>}
             </div>
@@ -47,12 +47,13 @@ function Row({ t, edit, approve }: { t: Task; edit: () => void; approve: () => v
   return (
     <li class={running ? 'trow busy' : 'trow'}>
       <button type="button" class="cmain" onClick={edit}>
-        <span class="line"><span class="ctitle">{t.title}</span>{t.agent && <span class="hint">{agentLabel(t.agent)}</span>}</span>
+        <span class="line"><span class="ctitle">{t.title}</span></span>
         {t.error ? <span class="sub err">{t.error}</span> : t.warn ? <span class="sub warn">{t.warn}</span>
           : last ? <span class="sub hint">{last.text.slice(0, 140)}</span> : t.description && <span class="sub hint">{t.description.slice(0, 140)}</span>}
       </button>
       {running && <span class="work"><i />Working</span>}
-      {t.lane === 'review' && <button class="btn" type="button" onClick={approve}>Done</button>}
+      {t.agent && <span class="chip">{agentLabel(t.agent)}</span>}
+      {t.lane === 'review' && <button class="btn primary" type="button" onClick={approve}>Done</button>}
     </li>
   );
 }
@@ -99,10 +100,10 @@ function EditDialog({ task, close }: { task: Task; close: () => void }) {
   const repoName = (r: string) => (r === '.' ? 'Workspace' : r);
   return (
     // a click on the backdrop closes the card, unless that would throw away changes
-    <dialog ref={ref} class="taskdlg" aria-labelledby="tkey" onClose={close} onMouseDown={(e) => { if (e.target === e.currentTarget && !dirty && !comment.trim()) close(); }}>
+    <dialog ref={ref} class="taskdlg hud" aria-labelledby="tkey" onClose={close} onMouseDown={(e) => { if (e.target === e.currentTarget && !dirty && !comment.trim()) close(); }}>
       <div class="issue">
         <div class="ihead">
-          <span id="tkey" class="ikey"><Icon n="kanban" />TASK-{task.id.slice(0, 4).toUpperCase()}</span>
+          <span id="tkey" class="tag ikey"><Icon n="kanban" />TASK-{task.id.slice(0, 4).toUpperCase()}</span>
           <span class="grow" />
           <button class="ico" type="button" aria-label="Delete card" title="Delete card" onClick={remove}><Icon n="trash" /></button>
           <button class="ico" type="button" aria-label="Close" title="Close" autofocus onClick={close}><Icon n="x" /></button>

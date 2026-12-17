@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Select, Sec } from '../ui';
+import { Select } from '../ui';
 import { go, guard, loadMemory, memory, memoryWs, saveMemory, settings } from '../state';
 import { askConfirm } from '../confirm';
 import { toastError } from '../toast';
@@ -35,10 +35,11 @@ export function MemoryPage() {
         <div class="sbody">
           <div class="panel">
             <div class="pane wide">
-              <Select aria-label="Workspace" value={memoryWs.value} options={settings.value.workspaces.map((w) => ({ value: w.id, label: w.name }))} onChange={pick} />
-              <Sec title={ws?.name ?? ''}>
-                <textarea class="mono memory" aria-label="Memory" value={text} onInput={(e) => setText(e.currentTarget.value)} />
-              </Sec>
+              <div class="mhdr">
+                <Select class="wspick" aria-label="Workspace" value={memoryWs.value} options={settings.value.workspaces.map((w) => ({ value: w.id, label: w.name }))} onChange={pick} />
+                <span class="hint">{text ? text.split('\n').length : 0} lines · {text.length} chars</span>
+              </div>
+              <textarea class="mono memory" aria-label="Memory" value={text} onInput={(e) => setText(e.currentTarget.value)} />
             </div>
           </div>
         </div>
