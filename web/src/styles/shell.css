@@ -102,12 +102,6 @@ summary::-webkit-details-marker{display:none}
 .down{position:absolute;left:50%;bottom:.75rem;translate:-50% 0;display:grid;place-items:center;width:2rem;height:2rem;background:var(--surface2);border:1px solid var(--line2);border-radius:50%;box-shadow:var(--shadow);cursor:pointer}
 .down .icon{rotate:90deg}
 
-.ctasks{list-style:none;margin:0;padding:.5rem max(1.25rem,calc(50% - 25rem)) 0;display:flex;flex-direction:column;gap:.3rem;max-height:9rem;overflow-y:auto;flex-shrink:0}
-.ctask{width:100%;display:flex;align-items:center;gap:var(--gap);padding:.35rem .7rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);font-size:.8rem;cursor:pointer}
-.ctask:hover{border-color:var(--line2)}
-.ctask b{font:500 .66rem var(--mono);color:var(--mute)}
-.ctask .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.ctask.busy{border-color:color-mix(in srgb,var(--hot) 60%,transparent)}
 
 .composer{padding:.75rem max(1.25rem,calc(50% - 25rem)) .75rem}
 .cbox{display:flex;align-items:flex-end;gap:.5rem;padding:.5rem .5rem .5rem 1rem;background:var(--surface);border:1px solid var(--line2);border-radius:var(--r2);transition:border-color .15s,box-shadow .15s}
@@ -155,7 +149,7 @@ main{grid-row:1}
 .chead{padding:.5rem .75rem}
 .jump span,.jump kbd{display:none}
 .log{padding:1.25rem .9rem}
-.composer,.ctasks{padding-left:.75rem;padding-right:.75rem}
+.composer{padding-left:.75rem;padding-right:.75rem}
 .user{max-width:90%}
 }
 /* the palette's search field has no box of its own */

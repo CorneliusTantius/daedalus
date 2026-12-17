@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LANES, ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
+import { ago, chatId, chatMeta, chats, conn, drawer, engines, events, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -114,25 +114,6 @@ function Launch() {
   );
 }
 
-// The board cards this chat created, with where each one is now.
-function ChatTasks() {
-  const mine = tasks.value.filter((t) => t.origin === chatId.value && t.lane !== 'done');
-  if (!mine.length) return null;
-  return (
-    <ul class="ctasks" aria-label="Cards from this chat">
-      {mine.map((t) => {
-        const busy = chats.value.find((c) => c.id === t.chat)?.running;
-        return (
-          <li><button type="button" class={busy ? 'ctask busy' : 'ctask'} title={t.error ?? t.title} onClick={() => go('tasks')}>
-            <b>TASK-{t.id.slice(0, 4).toUpperCase()}</b><span class="t">{t.title}</span>
-            <span class={t.error ? 'chip err' : 'chip'}>{t.error ? 'Failed' : LANES.find(([l]) => l === t.lane)![1]}</span>
-          </button></li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function Log() {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -236,4 +217,4 @@ function Composer() {
   );
 }
 
-export const ChatView = () => <><ChatHead /><Log /><ChatTasks /><Composer /></>;
+export const ChatView = () => <><ChatHead /><Log /><Composer /></>;
