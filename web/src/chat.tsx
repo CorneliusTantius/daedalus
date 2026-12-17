@@ -148,9 +148,10 @@ function Log() {
     let ans = seg.findLastIndex((i) => i.kind === 'bot');
     if (live && seg.findLastIndex((i) => i.kind === 'tool') > ans) ans = -1;
     const fold = seg.filter((i, k) => k !== ans && (i.kind === 'tool' || i.kind === 'bot'));
+    if (seg[0].kind === 'user') groups.push(seg[0]); // a reply starts with the user's message
     if (fold.some((i) => i.kind === 'tool')) groups.push(fold);
     else if (fold.length) groups.push(...fold);
-    groups.push(...seg.filter((i, k) => k === ans || i.kind !== 'tool' && i.kind !== 'bot'));
+    groups.push(...seg.filter((i, k) => k === ans || !['tool', 'bot', 'user'].includes(i.kind)));
     from = to;
   }
   const follow = () => { const el = ref.current!; if (stick.current) el.scrollTop = el.scrollHeight; };
