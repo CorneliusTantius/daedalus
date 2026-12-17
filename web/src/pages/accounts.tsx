@@ -139,7 +139,7 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
         <span class={p.hasKey || p.subKeys || signedIn ? 'chip ok' : 'chip'}>{status}</span>
       </div>
 
-      <Sec title="Authentication">
+      {(account || keyInfo) && <Sec title="Authentication">
         {account && keyInfo && (
           <div class="seg" role="group" aria-label="Sign-in method">
             <button type="button" class={mode === 'account' ? 'btn on' : 'btn'} aria-pressed={mode === 'account'} onClick={async () => { if (mode === 'account') return; if (!p.hasKey || await askConfirm('Switching to the account removes the saved API key. Continue?', { danger: true })) { setMode('account'); if (p.hasKey) keyAct(''); } }}>Account</button>
@@ -190,7 +190,7 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
             
           </div>
         )}
-      </Sec>
+      </Sec>}
 
       {p.hasCatalog && <Catalog p={p} />}
       {p.canProbe && <Endpoints p={p} d={d} setD={setD} />}
