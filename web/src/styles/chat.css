@@ -81,12 +81,12 @@ summary::-webkit-details-marker{display:none}
 .cfootnote{display:flex;justify-content:flex-end;padding:.6rem 1.15rem 0;font:500 .6rem/1.2 var(--mono);letter-spacing:.08em;color:var(--mute)}
 .cfootnote:empty{display:none}
 /* model and thinking pickers in the composer footer: one row, dropdowns sized to their text */
-.cpick{display:flex;gap:.5rem;align-items:center;min-width:0}
-.cpick label{display:none}
-.cpick .inline{display:flex;gap:.4rem;align-items:center}
-.cpick .sel{width:auto;flex:none;min-width:8.5rem;max-width:18rem;height:2rem}
-.cpick .inline .sel{min-width:11rem}
-.cpick .btn{width:2rem;height:2rem;padding:0;justify-content:center}
+.cfootnote .cpick{display:flex;gap:.5rem;align-items:center;min-width:0}
+.cfootnote .cpick > label{display:none}
+.cfootnote .cpick .inline{display:flex;gap:.4rem;align-items:center}
+.cfootnote .cpick .sel{width:auto;flex:none;min-width:8.5rem;max-width:18rem;height:2rem}
+.cfootnote .cpick .inline .sel{min-width:11rem}
+.cfootnote .cpick .btn{width:2rem;height:2rem;padding:0;justify-content:center}
 .meter{display:flex;align-items:center;gap:.5rem}
 .bar{width:4rem;height:3px;overflow:hidden;background:var(--surface3);border-radius:2px}
 .bar i{display:block;height:100%;background:var(--acc)}
