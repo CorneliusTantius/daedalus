@@ -74,7 +74,7 @@ export function SettingsPage() {
   };
   const s = section.value;
   return (
-    <>
+    <div class="page">
       <div class="sethead">
         <h2>Settings</h2>
         <nav class="seg" aria-label="Settings sections">
@@ -88,6 +88,6 @@ export function SettingsPage() {
         : s === 'connectors' ? <ConnectorsPage key="c" />
         : s === 'skills' ? <SkillsPage key="s" />
         : <MemoryPage key="m" />}
-    </>
+    </div>
   );
 }

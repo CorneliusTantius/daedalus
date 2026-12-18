@@ -8,7 +8,7 @@
 /* page header: a light title with its count in mono beside it */
 .page>form>h2,dialog.settings>form>h2{margin:0;padding:1.75rem 2.25rem 1.1rem;display:flex;align-items:baseline;flex-wrap:wrap;gap:.3rem .9rem;font-size:1.9rem;font-weight:300;letter-spacing:-.035em}
 /* Settings: one title and a pill row; each section's own title steps aside */
-.sethead{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem 1.4rem;padding:1.75rem 2.25rem .6rem;animation:rise .32s var(--ease)}
+.sethead{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem 1.4rem;padding:1.75rem 2.25rem .6rem}
 .sethead>h2{margin:0;font-size:1.9rem;font-weight:300;letter-spacing:-.035em}
 .sethead~.page>form>h2{display:none}
 .sethead~.page{animation:none}
