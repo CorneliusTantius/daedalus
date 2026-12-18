@@ -49,7 +49,7 @@ The prompt runs unattended with nobody to answer questions, so write it as compl
 `,
 "task-board": `---
 name: task-board
-description: Create, move, assign or update cards on the task board (the Tasks page): every piece of work gets a card, whether you do it yourself or hand it to another agent
+description: Create, move, assign or update cards on the task board (the Tasks page): work that actually starts gets a card, whether you do it yourself or hand it to another agent
 ---
 
 The task board is a list of cards, each Working, Needs you (lane "review") or Done. Use HTTP calls to this app:
