@@ -31,7 +31,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
        mcpServers: Object.fromEntries(connectors.map((c) => [c.id, c.type === "http"
          ? { type: "http" as const, url: c.url, headers: c.headers, tools: ["*"] }
          : { type: "stdio" as const, command: c.command, args: c.args, env: c.env, tools: ["*"] }])),
-       model: opts.model, ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, infiniteSessions: { enabled: true }, onPermissionRequest: opts.noTools ? async () => ({ kind: "reject" as const }) : approveAll };
+       ...model(opts.model), ...(opts.thinking && opts.thinking !== "off" ? { reasoningEffort: opts.thinking } : {}), streaming: true, infiniteSessions: { enabled: true }, onPermissionRequest: opts.noTools ? async () => ({ kind: "reject" as const }) : approveAll };
     session = opts.session ? await client.resumeSession(opts.session, cfg) : await client.createSession(cfg);
     yield { type: "session", id: session.sessionId };
     const streamed = new Set<string>(); // messageIds already emitted via deltas
@@ -67,9 +67,17 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
   }
 }
 
+// "auto/<fusion tier>" picks an Auto routing tier instead of a named model.
+const model = (id?: string) => (id?.startsWith("auto/") ? { model: "auto", fusionTier: id.slice(5) as "standard" } : { model: id });
+
 async function models() {
   try {
-    return (await (await getClient()).listModels()).map((m) => ({ id: m.id, label: m.name }));
+    const c = await getClient(), list = await c.listModels();
+    if (list.length) return list.map((m) => ({ id: m.id, label: m.name }));
+    // Copilot Free lists no named models, only Auto tiers; show the ones the plan allows
+    const { auto } = await c.rpc.models.list({});
+    return (auto?.tiers ?? []).filter((t) => t.status?.enabled && t.status.pickerVisible && t.fusionTier)
+      .map((t) => ({ id: `auto/${t.fusionTier}`, label: `Auto (${t.displayName})` }));
   } catch {
     return []; // not authenticated / runtime unavailable
   }
