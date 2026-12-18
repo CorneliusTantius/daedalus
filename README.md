@@ -9,7 +9,7 @@ npm install
 npm start
 ```
 
-`npm start` builds the web UI, starts the server in the background on http://127.0.0.1:20100 and shows a menu: `T` Tailscale serve on/off, `H` hide (server keeps running), `Q` stop.
+`npm start` builds the web UI, starts the server in the background on http://127.0.0.1:20100 and shows a menu: `T` Tailscale serve on/off, `S` install or remove the systemd user service (on Linux with systemd: starts at boot, restarts after a crash), `R` restart, `H` hide (server keeps running), `Q` stop. With the service installed, the menu starts, stops and restarts it through `systemctl --user`.
 
 For development, `npm run dev` rebuilds and reloads on changes. Check types with `npm run typecheck`.
 
@@ -18,7 +18,7 @@ For development, `npm run dev` rebuilds and reloads on changes. Check types with
 Everything lives in `~/.daedalus`:
 
 - `config.json`: settings, including `port`, `host` and API keys
-- `daedalus.log`, `daedalus.pid`: server log and process id
+- `daedalus.log`, `daedalus.pid`: server log and process id (no pid file when the systemd service runs it)
 - `accounts/<id>/`: each model account's own logins, sessions and settings
 - `data/`: chats, routines, memory, skills, OAuth tokens
 
