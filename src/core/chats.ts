@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { defaultAgent, enabledConnectors, expandPath, loadConfig, splitRef } from "./config.js";
-import { withSkills, loadSkills } from "../features/skills.js";
+import { withSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
 import { nameChat } from "../features/title.js";
 import { noteSkillUse } from "../features/skills.js";
@@ -147,7 +147,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     try {
       for (let attempt = 0; ; attempt++) {
         let got = false, retry = false;
-        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, c.meta.sub ? (agent?.skills ?? loadSkills().map((k) => k.id)).filter((k) => k !== "subagent") : agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, c.meta.sub ? ["subagent"] : []), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors()), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
           idle.refresh();
           if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again

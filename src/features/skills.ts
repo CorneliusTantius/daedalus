@@ -104,9 +104,9 @@ export const saveSkills = (list: unknown): Skill[] => {
 };
 
 // The agent's own prompt plus an index of enabled skills; undefined when both are empty.
-// only: an agent's allowed skill ids (null/undefined = every enabled skill)
-export const withSkills = (prompt?: string, only?: string[] | null) => {
-  const on = loadSkills().filter((s) => s.enabled && (!only || only.includes(s.id)));
+// hide: skill ids left out (a subagent does not get the subagent skill, so it cannot start more)
+export const withSkills = (prompt?: string, hide: string[] = []) => {
+  const on = loadSkills().filter((s) => s.enabled && !hide.includes(s.id));
   const index = on.length
     ? `You have these skills. Each is a folder with a SKILL.md of instructions. When a task matches a skill's description, first read its SKILL.md with your shell and follow it.\n${on.map((s) => `- ${s.id}: ${s.description} (${fileOf(s.id)})`).join("\n")}`
     : "";

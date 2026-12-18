@@ -188,18 +188,12 @@ mkdirSync(join(DATA, "memory"), { recursive: true });
 writeFileSync(join(DATA, "memory", "home.md"), "# Memory\n- Likes spaces\n");
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "subagent", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "home-lead");
-assert.deepEqual(found.map((x) => x.kind), ["memory", "memory", "prompt"]); // built-in skills cannot be overwritten
+assert.deepEqual(found.map((x) => x.kind), ["memory", "memory"]); // prompt edits are gone, built-in skills cannot be overwritten
 assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
 assert.ok(reviewPrompt({ id: "c1", agent: { id: "home-lead", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
 const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "home-lead");
 applySuggestions([...found, ...asked]);
 assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
-{ // a learned rule lands in this workspace only: the role's own prompt is untouched, and the agent here gets both
-  const st = await (await call("/api/settings")).json();
-  assert.equal(st.workspaces.find((w: { id: string }) => w.id === "home").learned.lead, "Be brief.");
-  assert.notEqual(st.roles[0].systemPrompt, "Be brief.");
-  assert.ok(st.agents.find((x: { id: string }) => x.id === "home-lead").systemPrompt.endsWith("\n\nBe brief."));
-}
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
 // a patch edits only what it names and is dropped unless its text is there exactly once; a skill nobody reads for a month is archived, not deleted
@@ -215,12 +209,10 @@ const learned = await (await call("/api/learned")).json();
 const replaced = learned.find((l: { text: string }) => l.text === "Likes tabs");
 assert.equal((await call(`/api/learned/${replaced.id}/undo`, "POST")).status, 200);
 assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes spaces\n- Uses x270\n");
-applySuggestions([{ ...found[2], text: "Be terse.", before: "something older" }]); // rules that changed meanwhile are skipped
-assert.equal((await (await call("/api/settings")).json()).workspaces.find((w: { id: string }) => w.id === "home").learned.lead, "Be brief.");
 
 // workspaces: each has its own memory, and a subagent called by a bare role stays in the asker's workspace
 const ws0 = await (await call("/api/settings")).json();
-const work = { ...ws0.workspaces[0], id: "work", name: "Work", connectors: [], skills: ["subagent"] };
+const work = { ...ws0.workspaces[0], id: "work", name: "Work" };
 assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
 assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { accountOf, connectors, accounts, loadAllModels, saveSettings, settings, skills, type ModelRef, type Role, type Run, type Workspace } from '../state';
+import { accountOf, accounts, loadAllModels, saveSettings, settings, type ModelRef, type Role, type Run, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
@@ -10,26 +10,6 @@ const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
 const rnd = () => Math.random().toString(36).slice(2, 6);
 // readable id from a name; the random suffix keeps it unique
 const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '') || 'item';
-
-// Picks which connectors / skills a workspace may use: everything enabled (null) or a chosen subset.
-function Scope({ noun, items, value, set }: { noun: string; items: { id: string; name: string; enabled: boolean }[]; value: string[] | null; set: (v: string[] | null) => void }) {
-  if (!items.length) return <p class="hint">No {noun} yet.</p>;
-  return (
-    <div class="scope">
-      <Switch checked={value === null} onChange={(all) => set(all ? null : items.filter((i) => i.enabled).map((i) => i.id))} label={`All enabled ${noun}`} />
-      {value !== null && (
-        <ul class="checks" aria-label={noun}>
-          {items.map((i) => (
-            <li><label class="wsitem">
-              <input type="checkbox" checked={value.includes(i.id)} onChange={(e) => set(e.currentTarget.checked ? [...value, i.id] : value.filter((x) => x !== i.id))} />
-              <span class="t">{i.name}</span>{!i.enabled && <span class="chip">off globally</span>}
-            </label></li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 // One list of every model from every connected account; the account behind a model is never asked for.
 // value is a model reference ("<account>:<model id>"); a model no account lists (e.g. on a LiteLLM endpoint) is typed in under Custom.
@@ -89,7 +69,7 @@ export function AgentsPage() {
   const levels = prov?.thinkingLevels ?? [];
   const addW = () => {
     const d = s.workspaces.find((w) => w.id === s.defaultWorkspace) ?? s.workspaces[0];
-    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', model: d?.model ?? '', thinking: '', overrides: {}, prompt: '', connectors: null, skills: null };
+    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', model: d?.model ?? '', thinking: '', overrides: {}, prompt: '' };
     setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
   const addR = () => {
@@ -176,9 +156,6 @@ export function AgentsPage() {
                       options={[{ value: '', label: 'Same' }, ...lv.map((l) => ({ value: l, label: l }))]} />
                   </div>
                 </div>
-                {!!cw.learned?.[r.id] && <Field id={'ro-l-' + r.id} label="Learned rules here (auto-improve)">
-                  <textarea id={'ro-l-' + r.id} rows={3} value={cw.learned[r.id]} onInput={(e) => setW({ ...cw, learned: { ...cw.learned, [r.id]: e.currentTarget.value } })} />
-                </Field>}
               </div>
             );
           })}
@@ -188,14 +165,6 @@ export function AgentsPage() {
           <Field id="wprompt" label="Added to every role's prompt here">
             <textarea id="wprompt" rows={4} value={cw.prompt} onInput={(e) => setW({ ...cw, prompt: e.currentTarget.value })} />
           </Field>
-        </Sec>
-
-        <Sec title="Connectors">
-          {prov && !prov.connectors ? <p class="hint">{prov.label} does not support connectors.</p> : <Scope noun="connectors" items={connectors.value.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }))} value={cw.connectors} set={(v) => setW({ ...cw, connectors: v })} />}
-        </Sec>
-
-        <Sec title="Skills">
-          <Scope noun="skills" items={skills.value.map((k) => ({ id: k.id, name: k.id, enabled: k.enabled }))} value={cw.skills} set={(v) => setW({ ...cw, skills: v })} />
         </Sec>
 
         <Sec title="Default">
