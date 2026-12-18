@@ -176,6 +176,9 @@ export function AgentsPage() {
                       options={[{ value: '', label: 'Same' }, ...lv.map((l) => ({ value: l, label: l }))]} />
                   </div>
                 </div>
+                {!!cw.learned?.[r.id] && <Field id={'ro-l-' + r.id} label="Learned rules here (auto-improve)">
+                  <textarea id={'ro-l-' + r.id} rows={3} value={cw.learned[r.id]} onInput={(e) => setW({ ...cw, learned: { ...cw.learned, [r.id]: e.currentTarget.value } })} />
+                </Field>}
               </div>
             );
           })}

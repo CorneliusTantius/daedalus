@@ -15,7 +15,7 @@ export type ChatEvent =
 export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
 // A workspace: a folder ('~' = home), its model, and which connectors and skills it may use (null = every enabled one); it has its own memory.
 // A role (lead, researcher...) is who does the work, shared by all workspaces; a workspace can give each role its own model and thinking (overrides). An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
-export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; learned?: Record<string, string>; connectors: string[] | null; skills: string[] | null }
 // model: a model reference, "<account>:<model id>" (empty model id = the account's default)
 export interface Run { model: string; thinking: string }
 export interface Role { id: string; name: string; description: string; systemPrompt: string }

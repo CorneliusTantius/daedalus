@@ -173,7 +173,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     // only a run that did not fail counts as having seen it
     if (c.events.at(-1)?.type !== "error" && c.seen !== memory.tag) { c.seen = memory.tag; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", memory: memory.tag }) + "\n"); }
     c.run = undefined;
-    if (!ac.signal.aborted || paused || stalled) afterRun(id);
+    if (!ac.signal.aborted || paused || stalled || c.meta.sub) afterRun(id); // a stopped subagent still has to be cleaned up there
   })();
   return;
 };

@@ -161,7 +161,8 @@ const { id: asker } = await (await call("/api/chats", "POST", {})).json();
 assert.equal((await call("/api/subagent", "POST", { agent: "lead", prompt: "sub" })).status, 400); // no "from": refused
 const sub = await (await call("/api/subagent", "POST", { agent: "lead", prompt: "sub", from: asker })).json();
 assert.ok(!sub.running && sub.text === "hi subend" && !sub.error, JSON.stringify(sub));
-assert.equal((await call(`/api/subagent/${sub.chat}`)).status, 404); // deleted once it answered
+for (let i = 0; i < 100 && (await call(`/api/subagent/${sub.chat}`)).status !== 404; i++) await new Promise((r) => setTimeout(r, 50));
+assert.equal((await call(`/api/subagent/${sub.chat}`)).status, 404); // deleted once it answered and was reviewed
 assert.ok(!(await (await call("/api/chats")).json()).some((c: { id: string }) => c.id === sub.chat));
 assert.equal((await call("/api/subagent/nope")).status, 404);
 assert.equal((await call("/api/subagent", "POST", { agent: "ghost", prompt: "x", from: asker })).status, 400);
@@ -193,7 +194,12 @@ assert.ok(reviewPrompt({ id: "c1", agent: { id: "home-lead", name: "d" }, events
 const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "home-lead");
 applySuggestions([...found, ...asked]);
 assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
-assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
+{ // a learned rule lands in this workspace only: the role's own prompt is untouched, and the agent here gets both
+  const st = await (await call("/api/settings")).json();
+  assert.equal(st.workspaces.find((w: { id: string }) => w.id === "home").learned.lead, "Be brief.");
+  assert.notEqual(st.roles[0].systemPrompt, "Be brief.");
+  assert.ok(st.agents.find((x: { id: string }) => x.id === "home-lead").systemPrompt.endsWith("\n\nBe brief."));
+}
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
 // a patch edits only what it names and is dropped unless its text is there exactly once; a skill nobody reads for a month is archived, not deleted
@@ -209,8 +215,8 @@ const learned = await (await call("/api/learned")).json();
 const replaced = learned.find((l: { text: string }) => l.text === "Likes tabs");
 assert.equal((await call(`/api/learned/${replaced.id}/undo`, "POST")).status, 200);
 assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes spaces\n- Uses x270\n");
-applySuggestions([{ ...found[2], before: "something older" }]); // a prompt that changed meanwhile is skipped
-assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
+applySuggestions([{ ...found[2], text: "Be terse.", before: "something older" }]); // rules that changed meanwhile are skipped
+assert.equal((await (await call("/api/settings")).json()).workspaces.find((w: { id: string }) => w.id === "home").learned.lead, "Be brief.");
 
 // workspaces: each has its own memory, and a subagent called by a bare role stays in the asker's workspace
 const ws0 = await (await call("/api/settings")).json();
@@ -234,6 +240,7 @@ assert.ok(wsSub.running);
 assert.equal((await (await call(`/api/chats/${wsSub.chat}`)).json()).agent.id, "work-reviewer");
 await call(`/api/chats/${wsSub.chat}/stop`, "POST");
 assert.equal((await waitSubagent(wsSub.chat))?.running, false);
+for (let i = 0; i < 100 && (await call(`/api/chats/${wsSub.chat}`)).status !== 404; i++) await new Promise((r) => setTimeout(r, 50));
 assert.equal((await call(`/api/chats/${wsSub.chat}`)).status, 404);
 await call(`/api/chats/${wsBoss.id}`, "DELETE");
 assert.equal((await call("/api/settings", "PUT", { workspaces: ws0.workspaces, roles: ws0.roles })).status, 200);

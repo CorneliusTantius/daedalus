@@ -23,9 +23,19 @@ const answer = (id: string) => {
 const wait = async (id: string, ms: number) => {
   for (const end = Date.now() + ms; getChat(id)?.running && Date.now() < end;) await new Promise((r) => setTimeout(r, 500));
   const a = answer(id);
-  if (!a.running) deleteChat(id); // one-off: gone once its answer is handed back
+  if (!a.running) done(id, "answered");
   return a;
 };
+
+// A finished subagent chat is deleted once its answer was handed back AND its review is over, so auto-improve can still learn from it.
+const half = new Map<string, "answered" | "reviewed">();
+// shortcut: a subagent whose caller never came back for its answer stays (hidden) until the next server start deletes it.
+const done = (id: string, step: "answered" | "reviewed") => {
+  const other = half.get(id);
+  if (other && other !== step) { half.delete(id); deleteChat(id); } else half.set(id, step);
+};
+/** The server calls this when a subagent chat's review is over (or skipped). */
+export const subReviewed = (id: string) => done(id, "reviewed");
 
 /** Starts a one-off subagent in its own chat and waits for its reply. */
 export const runSubagent = async (b: { agent?: unknown; prompt?: unknown; from?: unknown }, ms = WAIT) => {

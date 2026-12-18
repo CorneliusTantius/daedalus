@@ -10,11 +10,11 @@ import { loadMemory, saveMemory } from "./memory.js";
 import { builtinSkillIds, loadSkills, markMade, saveSkills } from "./skills.js";
 
 // Auto-improve: after a chat has made enough tool calls, the same account and model reads it back with NO tools and proposes memory lines,
-// skills or agent-prompt edits, which are applied straight away. `applied` keeps the last 50 with what they replaced.
+// skills or rules for the role in that workspace, which are applied straight away. `applied` keeps the last 50 with what they replaced.
 export interface Suggestion {
   id: string; kind: "memory" | "skill" | "prompt"; why: string; chat: string; createdAt: number;
-  target: string;       // skill id, role id, or workspace id for memory
-  text: string;         // memory line, skill body, or the whole new system prompt
+  target: string;       // skill id, role id (rules, with workspace), or workspace id for memory
+  text: string;         // memory line, skill body, or the role's whole new rules for that workspace
   description?: string; // skill only
   workspace?: string;   // where it was learned: a skill is only shown and changed there if the workspace allows it
   before?: string;      // what it replaces: the old memory line, skill body or prompt (absent = a new line or skill)
@@ -37,7 +37,7 @@ Not worth keeping: instructions that came with the task itself (whoever gets tha
 Put each lesson in one place only:
 - "memory": pasted into every agent's prompt for every task, so a short fact that holds whatever the task is: who the user is, how they like to work and be talked to, their machines, names and tools, a standing correction. Save these readily, even small ones. One short line each. When an old line is outdated or says the same thing, give "replace": that old line's text, and "text": the corrected line, instead of adding. Anything about one project or one kind of task is a skill, not memory.
 - "skill": how to do one kind of task or work on one project. "id" (lowercase, digits, dashes), one-line "description", "body" (short instructions). Update before you add: if an existing or waiting skill covers the same project or kind of work, even loosely, return ITS id and a \"patch\": [{\"old\":\"text exactly as it is in the skill, once\",\"new\":\"its replacement\"}] that changes only what is wrong or adds the lesson (to add, give a line that is there as old and repeat it with the new text after it). Send a whole \"body\" only when most of the skill is wrong. Widen its description if needed. A new id only when no skill is close. Never a skill for a single incident. Keep a skill under 6000 characters: when you update a long one, merge and shorten it instead of adding.
-- "prompt": how this role (the agent you read) should behave, in every workspace. "text" is its whole new system prompt: keep everything still valid, change as little as possible.
+- "prompt": a standing rule for how this role (the agent you read) should behave, in this workspace only. "text" is the whole new list of rules learned for this role here (short lines starting with "- "): keep every rule still valid, change as little as possible. Never repeat what the role's own prompt already says.
 Everything you return is applied at once, so be sure. Reply with JSON only, at most 5 items: {"suggestions":[{"kind":"memory","text":"...","replace":"(optional old line)","why":"..."}]}. Nothing to add: {"suggestions":[]}`;
 
 /** Turns the reviewer's reply into suggestions, dropping anything malformed or unchanged. */
@@ -54,7 +54,7 @@ export const parseSuggestions = (reply: string, chat: string, agentId: string): 
       // shortcut: memory is pasted into every prompt, so past 6000 characters it only changes lines, never grows; compacting it is on the reviewer.
       return memory.includes(text) || /[\r\n]/.test(text) || (!has && memory.length > 6000) ? [] : [{ ...base, kind: "memory", target: workspace, text, before: has ? old : undefined }];
     }
-    if (x.kind === "prompt") return !role || text === role.systemPrompt.trim() ? [] : [{ ...base, kind: "prompt", target: role.id, text, before: role.systemPrompt }];
+    if (x.kind === "prompt") { const cur = learnedOf(workspace, role?.id); return !role || text === cur ? [] : [{ ...base, kind: "prompt", target: role.id, text, before: cur, workspace }]; }
     const id = String(x.id ?? ""), description = String(x.description ?? "").trim(), old = skills.find((k) => k.id === id);
     if (old && agent?.skills && !agent.skills.includes(id)) return []; // another workspace's skill
     if (x.kind !== "skill" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(id) || builtin.includes(id) || !description || /[\r\n]/.test(description) || description.length > 300 || old?.body === text || (text.length > 6000 && text.length >= (old?.body.length ?? 0))) return [];
@@ -73,6 +73,7 @@ const skillText = (x: any, skills: ReturnType<typeof loadSkills>) => {
   }
   return b;
 };
+const learnedOf = (ws: string, role = "") => loadConfig().workspaces.find((w) => w.id === ws)?.learned?.[role] ?? "";
 const memoryLines = (m: string) => m.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
 
 export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>) => {
@@ -82,7 +83,7 @@ export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>) => {
   const builtin = builtinSkillIds(), skills = loadSkills().filter((k) => !builtin.includes(k.id) && (!agent?.skills || agent.skills.includes(k.id)))
     .map((k) => `<skill id="${k.id}" description="${k.description}">\n${k.body}\n</skill>`).join("\n");
   const lines = chat.events.map((e) => e.type === "user" ? `USER: ${e.text}` : e.type === "text" ? e.text : e.type === "tool" ? `[tool ${e.name}] ${e.detail ?? ""}` : e.type === "toolResult" ? `${e.error ? "[that call failed] " : "[result] "}${e.text.slice(0, 300)}` : "").filter(Boolean).join("\n");
-  return `Current memory:\n${loadMemory(ws)}\n\nExisting skills:\n${skills || "(none)"}\n\nThe role's current system prompt (every workspace shares it):\n${cfg.roles.find((r) => r.id === agent?.role)?.systemPrompt ?? "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
+  return `Current memory:\n${loadMemory(ws)}\n\nExisting skills:\n${skills || "(none)"}\n\nThe role's own system prompt (read only, shared by every workspace):\n${cfg.roles.find((r) => r.id === agent?.role)?.systemPrompt ?? "(none)"}\n\nRules learned for this role in this workspace (what a "prompt" suggestion replaces):\n${learnedOf(ws, agent?.role) || "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
 };
 
 // Reviews run one at a time; chats that finish meanwhile wait their turn.
@@ -111,18 +112,18 @@ const review = async (chatId: string, account: (id: string) => Account | undefin
   }
 };
 
-const setPrompt = (roleId: string, expected: string, next: string) => {
-  const roles = loadConfig().roles, r = roles.find((x) => x.id === roleId);
-  if (!r) throw new Error("that role no longer exists");
-  if (r.systemPrompt !== expected) throw new Error("the role's prompt changed since this was proposed");
-  saveSettings({ roles: roles.map((x) => (x.id === roleId ? { ...x, systemPrompt: next } : x)) });
+const setLearned = (ws: string, roleId: string, expected: string, next: string) => {
+  const cfg = loadConfig();
+  if (!cfg.workspaces.some((w) => w.id === ws) || !cfg.roles.some((r) => r.id === roleId)) throw new Error("that workspace or role no longer exists");
+  if (learnedOf(ws, roleId) !== expected) throw new Error("the rules changed since this was proposed");
+  saveSettings({ workspaces: cfg.workspaces.map((w) => (w.id === ws ? { ...w, learned: { ...w.learned, [roleId]: next } } : w)) });
 };
 
 const apply = (x: Suggestion) => {
   if (x.kind === "memory") {
     const lines = loadMemory(x.target).trimEnd().split("\n"), at = x.before === undefined ? -1 : lines.indexOf(`- ${x.before}`);
     saveMemory(x.target, (at < 0 ? [...lines, `- ${x.text}`] : lines.map((l, i) => (i === at ? `- ${x.text}` : l))).join("\n") + "\n");
-  } else if (x.kind === "prompt") setPrompt(x.target, x.before ?? "", x.text);
+  } else if (x.kind === "prompt") setLearned(x.workspace ?? "", x.target, x.before ?? "", x.text);
   else {
     const all = loadSkills(), old = all.find((k) => k.id === x.target);
     if (old?.body !== x.before) throw new Error("the skill changed since this was proposed");
@@ -140,7 +141,7 @@ export const applySuggestions = (found: Suggestion[]) => {
   for (const x of found) {
     try {
       apply(x); s.applied = [...s.applied, x].slice(-50); console.log(`improve: applied ${x.kind} ${x.target || ""}`.trim());
-      noteLearned(x.chat, `${x.kind === "memory" ? "memory" : x.kind === "skill" ? `skill ${x.target}` : `${x.target} prompt`}: ${(x.kind === "skill" ? x.description! : x.kind === "prompt" ? x.why : x.text).slice(0, 140)}`);
+      noteLearned(x.chat, `${x.kind === "memory" ? "memory" : x.kind === "skill" ? `skill ${x.target}` : `${x.target} rule here`}: ${(x.kind === "skill" ? x.description! : x.kind === "prompt" ? x.why : x.text).slice(0, 140)}`);
     }
     catch (e) { s.lastError = (e as Error).message; }
   }
@@ -157,7 +158,7 @@ export const undoLearned = (id: string) => {
   if (x.kind === "memory") {
     const lines = loadMemory(x.target).trimEnd().split("\n"), at = lines.indexOf(`- ${x.text}`);
     if (at >= 0) saveMemory(x.target, (x.before === undefined ? lines.filter((_, i) => i !== at) : lines.map((l, i) => (i === at ? `- ${x.before}` : l))).join("\n") + "\n");
-  } else if (x.kind === "prompt") setPrompt(x.target, x.text, x.before ?? "");
+  } else if (x.kind === "prompt") setLearned(x.workspace ?? "", x.target, x.text, x.before ?? "");
   else {
     const all = loadSkills();
     if (all.find((k) => k.id === x.target)?.body !== x.text) throw new Error("the skill changed since, so it was left alone");

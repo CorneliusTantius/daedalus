@@ -12,9 +12,9 @@ import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } fr
 import { detectImport, runImport } from "./accounts/importer.js";
 import { accounts as registry } from "./accounts/registry.js";
 import type { Usage } from "./accounts/types.js";
-import { runSubagent, waitSubagent } from "./features/subagent.js";
+import { runSubagent, subReviewed, waitSubagent } from "./features/subagent.js";
 import { activity, noteActivity } from "./features/activity.js";
-import { listSubs, renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { isSub, listSubs, renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -310,7 +310,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   }
 };
 
-onRunDone((id) => { try { noteActivity(id); } catch (e) { console.error("activity:", e); } void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
+onRunDone((id) => { try { noteActivity(id); } catch (e) { console.error("activity:", e); } void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)).finally(() => { if (isSub(id)) subReviewed(id); }); });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();

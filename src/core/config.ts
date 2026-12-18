@@ -20,7 +20,8 @@ export const splitRef = (ref: string) => { const i = ref.indexOf(":"); return i 
 // path: "~" = home, else a directory. model: a model reference. thinking "" = the model's default.
 // overrides[role] = the model/thinking that role uses in this workspace instead (empty = the workspace's; a model of another account starts from that account's defaults).
 // connectors / skills: ids allowed in this workspace, null = every enabled one. prompt: extra text added to every role's prompt here.
-export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; connectors: string[] | null; skills: string[] | null }
+export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string; learned?: Record<string, string>; connectors: string[] | null; skills: string[] | null }
+// learned[role] = rules auto-improve learned for that role in this workspace only, appended to its prompt here
 export interface Run { model: string; thinking: string }
 export interface Role { id: string; name: string; description: string; systemPrompt: string }
 export interface Agent { id: string; name: string; description: string; workspace: string; role: string; model: string; thinking: string; systemPrompt: string; cwd: string; connectors: string[] | null; skills: string[] | null }
@@ -69,7 +70,7 @@ const derive = (roles: Role[], workspaces: Workspace[]): Agent[] => workspaces.f
   const o = w.overrides[r.id], own = !!o?.model && splitRef(o.model).account !== splitRef(w.model).account; // another account: its own defaults, not the workspace's
   return {
   id: agentId(w.id, r.id), name: r.name, description: r.description, workspace: w.id, role: r.id,
-  model: o?.model || w.model, thinking: o?.thinking || (own ? "" : w.thinking), systemPrompt: [r.systemPrompt, w.prompt].filter(Boolean).join("\n\n"),
+  model: o?.model || w.model, thinking: o?.thinking || (own ? "" : w.thinking), systemPrompt: [r.systemPrompt, w.prompt, w.learned?.[r.id]].filter(Boolean).join("\n\n"),
   cwd: w.path, connectors: w.connectors, skills: w.skills,
   };
 }));
@@ -133,7 +134,7 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
       const name = str(w.name, "workspace name", 60).trim(), path = str(w.path, "path", 1000).trim();
       if (!name) throw new Error("workspace name required (max 60 chars)");
       if (path !== "~" && !isDir(path)) throw new Error(`not a directory: ${path}`);
-      return { id: w.id, name, path: path === "~" ? path : expandPath(path), model: str(w.model ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), overrides: runs(w.overrides), prompt: str(w.prompt ?? "", "workspace prompt"), connectors: ids(w.connectors, "connectors"), skills: ids(w.skills, "skills") };
+      return { id: w.id, name, path: path === "~" ? path : expandPath(path), model: str(w.model ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), overrides: runs(w.overrides), prompt: str(w.prompt ?? "", "workspace prompt"), learned: Object.fromEntries(Object.entries((w.learned ?? {}) as Record<string, unknown>).map(([k, v]) => [k, str(v ?? "", "learned rules").trim()]).filter(([k, v]) => ID.test(k) && v)), connectors: ids(w.connectors, "connectors"), skills: ids(w.skills, "skills") };
     });
   }
   if (typeof s.defaultWorkspace === "string") next.defaultWorkspace = s.defaultWorkspace;
