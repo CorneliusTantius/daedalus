@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { accountOf, accounts, loadAllModels, saveSettings, settings, type ModelRef, type Role, type Run, type Workspace } from '../state';
+import { accountOf, accounts, loadAllModels, saveSettings, settings, type ModelRef, type Role, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
@@ -14,7 +14,7 @@ const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0,
 // One list of every model from every connected account; the account behind a model is never asked for.
 // value is a model reference ("<account>:<model id>"); a model no account lists (e.g. on a LiteLLM endpoint) is typed in under Custom.
 let shared: Promise<ModelRef[]> | undefined;
-function ModelPick({ id, label, value, same, onChange }: { id: string; label: string; value: string; same?: string; onChange: (v: string) => void }) {
+function ModelPick({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const [models, setModels] = useState<ModelRef[] | null>(null);
   const [merr, setMerr] = useState('');
   const [custom, setCustom] = useState(false);
@@ -35,7 +35,6 @@ function ModelPick({ id, label, value, same, onChange }: { id: string; label: st
         <Select id={id} disabled={loading} value={custom ? CUSTOM : value}
           onChange={(v) => { setCustom(v === CUSTOM); onChange(v === CUSTOM ? acc + ':' : v); }}
           options={[
-            ...(same !== undefined ? [{ value: '', label: same }] : []),
             ...(loading ? [{ value: value, label: 'Loading…' }] : []),
             ...ready.map((a) => ({ value: a.id + ':', label: `${a.label} · default` })),
             ...(models ?? []).filter((m) => ready.some((a) => a.id === m.account)).map((m) => ({ value: m.ref, label: `${m.label} · ${m.accountLabel}` })),
@@ -65,15 +64,14 @@ export function AgentsPage() {
   const cr = s.roles.find((r) => 'r:' + r.id === sel);
   const setW = (w: Workspace) => setS({ ...s, workspaces: s.workspaces.map((x) => (x.id === w.id ? w : x)) });
   const setR = (r: Role) => setS({ ...s, roles: s.roles.map((x) => (x.id === r.id ? r : x)) });
-  const prov = cw && accountOf(cw.model);
-  const levels = prov?.thinkingLevels ?? [];
+  const levels = cr && accountOf(cr.model)?.thinkingLevels || [];
   const addW = () => {
-    const d = s.workspaces.find((w) => w.id === s.defaultWorkspace) ?? s.workspaces[0];
-    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~', model: d?.model ?? '', thinking: '', overrides: {}, prompt: '' };
+    const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~' };
     setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
   const addR = () => {
-    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '' };
+    const lead = s.roles.find((x) => x.id === 'lead');
+    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '', model: lead?.model ?? '', thinking: '' };
     setS({ ...s, roles: [...s.roles, r] }); setSel('r:' + r.id);
   };
   const delW = async () => {
@@ -95,8 +93,8 @@ export function AgentsPage() {
       // a brand-new item gets a readable id from its name; stored ids never change
       const fix = <T extends { id: string; name: string }>(list: T[], old: { id: string }[]) =>
         list.map((x) => { const name = x.name.trim() || x.id; return { ...x, name, id: old.some((o) => o.id === x.id) ? x.id : slug(name) + '-' + rnd() }; });
-      const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~', model: w.model.trim() }));
-      const roles = fix(s.roles, base.roles);
+      const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~' }));
+      const roles = fix(s.roles, base.roles).map((r) => ({ ...r, model: r.model.trim() }));
       const idOf = Object.fromEntries([...s.workspaces.map((w, i) => ['w:' + w.id, 'w:' + workspaces[i].id]), ...s.roles.map((r, i) => ['r:' + r.id, 'r:' + roles[i].id])]);
       const wi = s.workspaces.findIndex((w) => w.id === s.defaultWorkspace);
       await saveSettings({ roles, workspaces, defaultWorkspace: wi < 0 ? s.defaultWorkspace : workspaces[wi].id });
@@ -124,47 +122,6 @@ export function AgentsPage() {
           <Field id="wpath" label="Folder">
             <input id="wpath" value={cw.path} autocomplete="off" placeholder="~/project" onInput={(e) => setW({ ...cw, path: e.currentTarget.value })} />
           </Field>
-          <div class="cols run">
-            <div>
-              <ModelPick key={cw.id + ':model'} id="wmodel" label="Model" value={cw.model} onChange={(model) => setW({ ...cw, model, ...(accountOf(model) !== prov ? { thinking: '' } : {}) })} />
-            </div>
-            <div>
-              <label for="wthink">Thinking level</label>
-              <Select id="wthink" disabled={!levels.length} value={cw.thinking} onChange={(thinking) => setW({ ...cw, thinking })}
-                options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
-              {!levels.length && <div class="hint">No thinking control for this model</div>}
-            </div>
-          </div>
-        </Sec>
-
-        <Sec title="Roles here">
-          <p class="hint">Each role can use its own model and thinking in this workspace.</p>
-          {s.roles.map((r) => {
-            const o: Run = cw.overrides[r.id] ?? { model: '', thinking: '' };
-            const set = (n: Run) => setW({ ...cw, overrides: { ...cw.overrides, [r.id]: n } });
-            const lv = accountOf(o.model || cw.model)?.thinkingLevels ?? [];
-            return (
-              <div class="rolerun">
-                <b>{r.name}</b>
-                <div class="cols run">
-                  <div>
-                    <ModelPick key={cw.id + r.id} id={'ro-m-' + r.id} label="Model" same="Same as workspace" value={o.model} onChange={(model) => set({ model, thinking: '' })} />
-                  </div>
-                  <div>
-                    <label for={'ro-t-' + r.id}>Thinking level</label>
-                    <Select id={'ro-t-' + r.id} disabled={!lv.length} value={o.thinking} onChange={(thinking) => set({ ...o, thinking })}
-                      options={[{ value: '', label: 'Same' }, ...lv.map((l) => ({ value: l, label: l }))]} />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </Sec>
-
-        <Sec title="Prompt">
-          <Field id="wprompt" label="Added to every role's prompt here">
-            <textarea id="wprompt" rows={4} value={cw.prompt} onInput={(e) => setW({ ...cw, prompt: e.currentTarget.value })} />
-          </Field>
         </Sec>
 
         <Sec title="Default">
@@ -187,6 +144,20 @@ export function AgentsPage() {
           <Field id="rdesc" label="Description">
             <input id="rdesc" value={cr.description} autocomplete="off" maxLength={100} placeholder="what it does, in a few words" onInput={(e) => setR({ ...cr, description: e.currentTarget.value })} />
           </Field>
+        </Sec>
+
+        <Sec title="Model">
+          <div class="cols run">
+            <div>
+              <ModelPick key={cr.id + ':model'} id="rmodel" label="Model" value={cr.model} onChange={(model) => setR({ ...cr, model, ...(accountOf(model) !== accountOf(cr.model) ? { thinking: '' } : {}) })} />
+            </div>
+            <div>
+              <label for="rthink">Thinking level</label>
+              <Select id="rthink" disabled={!levels.length} value={cr.thinking} onChange={(thinking) => setR({ ...cr, thinking })}
+                options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
+              {!levels.length && <div class="hint">No thinking control for this model</div>}
+            </div>
+          </div>
         </Sec>
 
         <Sec title="System prompt">

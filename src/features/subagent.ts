@@ -1,15 +1,11 @@
-import { agentId, loadConfig } from "../core/config.js";
+import { loadConfig } from "../core/config.js";
 import { deleteChat, getChat, isSub, listSubs, newAgentChat, sendMessage } from "../core/chats.js";
 
-// "<workspace>-<role>", or just a role ("researcher"): that role in the workspace of the chat asking (else the default one).
-const pick = (v: unknown, from?: string) => {
-  const a = String(v ?? "").trim(), cfg = loadConfig();
-  if (cfg.agents.some((x) => x.id === a)) return a;
-  const near = from ? getChat(from)?.agent.id : undefined;
-  const ws = cfg.agents.find((x) => x.id === near)?.workspace ?? cfg.defaultWorkspace;
-  const id = agentId(ws, a);
-  if (!a || !cfg.agents.some((x) => x.id === id)) throw new Error(`unknown agent "${a}"`);
-  return id;
+// a role id ("researcher"); the subagent works in the workspace of the chat asking
+const pick = (v: unknown) => {
+  const a = String(v ?? "").trim();
+  if (!a || !loadConfig().agents.some((x) => x.id === a)) throw new Error(`unknown agent "${a}"`);
+  return a;
 };
 
 /** What the subagent said after the last message it was sent. */
@@ -46,7 +42,7 @@ export const runSubagent = async (b: { agent?: unknown; prompt?: unknown; from?:
   if (!getChat(from)) throw new Error('"from" must be your chat id ($DAEDALUS_CHAT)');
   if (isSub(from)) throw new Error("a subagent cannot start subagents: do the work yourself");
   if (listSubs().filter((s) => s.running).length >= MAX) throw new Error(`${MAX} subagents are already running: wait for them first`);
-  const id = newAgentChat(pick(b.agent, from), undefined, from);
+  const id = newAgentChat(pick(b.agent), getChat(from)?.workspace, from);
   const err = sendMessage(id, prompt);
   if (err) { deleteChat(id); throw new Error(`could not start: ${err}`); }
   return wait(id, ms);

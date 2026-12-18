@@ -12,14 +12,13 @@ export type ChatEvent =
   | { type: 'compacted' }
   | { type: 'learned'; text: string }
   | { type: 'done' };
-export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string } }
-// A workspace: a folder ('~' = home), its model, and which connectors and skills it may use (null = every enabled one); it has its own memory.
-// A role (lead, researcher...) is who does the work, shared by all workspaces; a workspace can give each role its own model and thinking (overrides). An agent is one role in one workspace, derived by the server (id "<workspace>-<role>").
-export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string }
+export interface ChatInfo { id: string; title: string; updatedAt: number; running: boolean; agent: { id: string; name: string }; workspace: string }
+// A workspace: a folder ('~' = home) where a chat works, with its own memory. Nothing else is per workspace.
+// A role (lead, researcher...) is who does the work: its model, thinking and prompt. A chat picks its role and workspace when it starts.
+export interface Workspace { id: string; name: string; path: string }
 // model: a model reference, "<account>:<model id>" (empty model id = the account's default)
-export interface Run { model: string; thinking: string }
-export interface Role { id: string; name: string; description: string; systemPrompt: string }
-export interface Agent { id: string; name: string; description: string; workspace: string; role: string; model: string; thinking: string; systemPrompt: string; cwd: string }
+export interface Role { id: string; name: string; description: string; systemPrompt: string; model: string; thinking: string }
+export type Agent = Role;
 export interface Settings { roles: Role[]; workspaces: Workspace[]; defaultWorkspace: string; defaultAgent: string; agents: Agent[] }
 
 // UI state only; the backend owns everything authoritative.
@@ -33,7 +32,7 @@ export interface Account { id: string; label: string; hasKey?: boolean; thinking
 export const accounts = signal<Account[]>([]);
 export const accountOf = (ref: string) => { const i = ref.indexOf(':'); return accounts.value.find((a) => a.id === ref.slice(0, i)); };
 export const modelOf = (ref: string) => ref.slice(ref.indexOf(':') + 1);
-export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; model?: string; thinking?: string }>({});
+export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; workspace?: string; model?: string; thinking?: string }>({});
 export const settingsTab = signal('');
 export const drawer = signal(false);
 export interface Connector { id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
@@ -42,7 +41,7 @@ export interface Skill { id: string; description: string; body: string; enabled:
 export const skills = signal<Skill[]>([]);
 export const memory = signal('');
 export type Schedule = { kind: 'interval'; minutes: number } | { kind: 'daily'; time: string; days: number[] };
-export interface Routine { id: string; name: string; agent: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
+export interface Routine { id: string; name: string; agent: string; workspace: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
 export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
@@ -104,9 +103,9 @@ export async function openChat(id: string) {
   es?.close();
   clearTimeout(retry);
   chatId.value = id; // the old chat stays on screen until the new one arrives, then they swap together
-  const c = await api<{ events: ChatEvent[]; running: boolean; agent?: { id: string; name: string }; model?: string; thinking?: string }>(`/chats/${id}`);
+  const c = await api<{ events: ChatEvent[]; running: boolean; agent?: { id: string; name: string }; workspace?: string; model?: string; thinking?: string }>(`/chats/${id}`);
   if (chatId.value !== id) return;
-  chatMeta.value = { id, agent: c.agent, model: c.model, thinking: c.thinking };
+  chatMeta.value = { id, agent: c.agent, workspace: c.workspace, model: c.model, thinking: c.thinking };
   events.value = c.events;
   running.value = c.running;
   stream(id);
@@ -133,9 +132,9 @@ export async function deleteChat(id: string): Promise<string> {
   return '';
 }
 
-export async function newChat(agent?: string) {
+export async function newChat(agent?: string, workspace?: string) {
   const s = settings.value;
-  const { id } = await api<{ id: string }>('/chats', 'POST', { agent: agent || s.defaultAgent || undefined });
+  const { id } = await api<{ id: string }>('/chats', 'POST', { agent: agent || s.defaultAgent || undefined, workspace: workspace || s.defaultWorkspace || undefined });
   await refreshChats();
   await openChat(id);
 }

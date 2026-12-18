@@ -45,14 +45,13 @@ function Sidebar() {
   const def = settings.value.defaultWorkspace;
   const isOpen = (k: string) => groupOpen(toggled, k);
   const flip = (k: string) => setToggled((m) => new Map(m).set(k, !groupOpen(m, k)));
-  const agentOf = new Map(settings.value.agents.map((a) => [a.id, a]));
   const wsIds = new Set(settings.value.workspaces.map((w) => w.id));
-  const wsOf = (c: ChatInfo) => agentOf.get(c.agent?.id)?.workspace;
+  const wsOf = (c: ChatInfo) => c.workspace;
   const shown = chats.value;
   // One group per workspace (with its own "new chat" for its lead); chats of a deleted workspace or agent stay under their old name.
   const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = [...settings.value.workspaces]
     .sort((a, b) => Number(b.id === def) - Number(a.id === def) || byName(a.name || a.id, b.name || b.id))
-    .map((w) => ({ key: w.id, id: `${w.id}-lead`, name: w.name || w.id, list: shown.filter((c) => wsOf(c) === w.id) }));
+    .map((w) => ({ key: w.id, id: w.id, name: w.name || w.id, list: shown.filter((c) => wsOf(c) === w.id) }));
   const orphanName = (c: ChatInfo) => c.agent?.name || 'Other';
   const orphan = (c: ChatInfo) => { const w = wsOf(c); return !w || !wsIds.has(w); };
   for (const c of shown.filter(orphan).sort((a, b) => byName(orphanName(a), orphanName(b)))) {
@@ -112,7 +111,7 @@ function Sidebar() {
                   <Icon n="chevron" /><span class="gname">{g.name}</span>
                 </button>
                 {g.id && <button class="ico" type="button" aria-label={`New chat with ${g.name}`} title={`New chat with ${g.name}`}
-                  onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(g.id); } }}><Icon n="plus" /></button>}
+                  onClick={async () => { if (await go('chat')) { drawer.value = false; newChat(undefined, g.id); } }}><Icon n="plus" /></button>}
               </div>
               {open && (list.length ? <ul>{list.map(row)}</ul> : <div class="hint none">No chats yet</div>)}
             </section>

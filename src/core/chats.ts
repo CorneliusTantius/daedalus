@@ -13,7 +13,7 @@ import { getAccount } from "../accounts/registry.js";
 import type { AgentEvent, Account } from "../accounts/types.js";
 
 // model: a model reference ("<account>:<model id>")
-export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number; sub?: true; parent?: string }; // sub: a one-off subagent run (for parent), kept out of the list and deleted once it answers
+export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; workspace: string; cwd: string; createdAt: number; sub?: true; parent?: string }; // sub: a one-off subagent run (for parent), kept out of the list and deleted once it answers
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
@@ -48,26 +48,22 @@ const load = (id: string): Chat | undefined => {
   return chat;
 };
 
-export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; parent?: string }) => {
-  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now(), ...(o.parent && { sub: true as const, parent: o.parent }) };
+export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; workspace: string; cwd: string; parent?: string }) => {
+  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, workspace: o.workspace, cwd: o.cwd || homedir(), createdAt: Date.now(), ...(o.parent && { sub: true as const, parent: o.parent }) };
   writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
   cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
   return meta.id;
 };
 
-/** The folder an agent's chats start in: its workspace's folder, else home. */
-export const agentCwd = (agentId?: string) => {
-  const cfg = loadConfig(), a = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
-  return a ? expandPath(a.cwd) : homedir();
-};
-
 /** A fresh chat set up from an agent (a role in a workspace). Throws Error with a user-facing message. */
-export const newAgentChat = (agentId?: string, cwd?: string, parent?: string) => {
-  const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
+export const newAgentChat = (agentId?: string, workspaceId?: string, parent?: string) => {
+  const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent()));
   if (!agent) throw new Error("unknown agent");
-  if (!resolve(splitRef(agent.model).account)) throw new Error(`workspace "${agent.workspace}" has no model picked, or its account is gone`);
+  const ws = cfg.workspaces.find((w) => w.id === (workspaceId ?? cfg.defaultWorkspace));
+  if (!ws) throw new Error("unknown workspace");
+  if (!resolve(splitRef(agent.model).account)) throw new Error(`role "${agent.id}" has no model picked, or its account is gone`);
   const { model, thinking, systemPrompt } = agent;
-  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd), parent });
+  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, workspace: ws.id, cwd: expandPath(ws.path), parent });
 };
 
 const titleOf = (c: Chat) => {
@@ -90,12 +86,12 @@ export const listChats = () => {
   return readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
     .flatMap((f) => { const c = load(f.slice(0, -6)); return c && !c.meta.sub ? [c] : []; })
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: agentOf(c.meta, agents) }));
+    .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: agentOf(c.meta, agents), workspace: c.meta.workspace }));
 };
 
 export const getChat = (id: string) => {
   const c = load(id);
-  return c && { id, agent: agentOf(c.meta), model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
+  return c && { id, agent: agentOf(c.meta), workspace: c.meta.workspace, model: c.meta.model, thinking: c.meta.thinking ?? "", title: titleOf(c), running: !!c.run, events: c.events };
 };
 
 const push = (c: Chat, ev: ChatEvent) => {
@@ -132,8 +128,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const { account, model } = splitRef(c.meta.model), p = resolve(account);
   if (!p) return "badaccount";
   const ac = (c.run = new AbortController());
-  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent.id); // live, so editing a workspace's access applies to its existing chats
-  const ws = agent?.workspace ?? cfg.defaultWorkspace;
+  const ws = c.meta.workspace;
   push(c, { type: "user", text: prompt });
   // a new chat is named from its first message, on the side; routine chats already have a name
   // shortcut: an account that cannot run without tools would keep the first line as the name.

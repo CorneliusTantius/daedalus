@@ -14,16 +14,12 @@ export interface Endpoint { name: string; baseUrl: string; apiKey: string; api?:
 export interface AccountConfig { apiKey?: string; env?: Record<string, string>; endpoints?: Endpoint[]; keys?: Record<string, string> }
 // A model reference: "<account>:<model id>", e.g. "claude:claude-sonnet-5-5". An empty model id is the account's default model.
 export const splitRef = (ref: string) => { const i = ref.indexOf(":"); return i < 0 ? { account: "", model: ref } : { account: ref.slice(0, i), model: ref.slice(i + 1) }; };
-// A workspace is where work happens: a folder, the model used there,
-// and its own memory (data/memory/<id>.md). A role is who does the work (lead, researcher, ...): its prompt, shared by every workspace.
-// An agent is a role in a workspace, worked out when the config is loaded (id "<workspace>-<role>"); it is never stored.
-// path: "~" = home, else a directory. model: a model reference. thinking "" = the model's default.
-// overrides[role] = the model/thinking that role uses in this workspace instead (empty = the workspace's; a model of another account starts from that account's defaults).
-// prompt: extra text added to every role's prompt here. Every enabled connector and skill is available in every workspace.
-export interface Workspace { id: string; name: string; path: string; model: string; thinking: string; overrides: Record<string, Run>; prompt: string }
-export interface Run { model: string; thinking: string }
-export interface Role { id: string; name: string; description: string; systemPrompt: string }
-export interface Agent { id: string; name: string; description: string; workspace: string; role: string; model: string; thinking: string; systemPrompt: string; cwd: string }
+// A workspace is a folder where a chat works (path: "~" = home), with its own memory (data/memory/<id>.md). Nothing else is per workspace.
+// A role (lead, researcher, ...) is who does the work: its model, thinking and prompt. A chat picks its role and its workspace when it starts.
+// model: a model reference. thinking "" = the model's default. Every enabled connector and skill is available everywhere.
+export interface Workspace { id: string; name: string; path: string }
+export interface Role { id: string; name: string; description: string; systemPrompt: string; model: string; thinking: string }
+export type Agent = Role; // an agent is a role
 // An MCP server the agents can use. stdio = local command (command/args/env); http = remote server (url/headers). Unused fields stay empty.
 export interface Connector { id: string; name: string; enabled: boolean; type: "stdio" | "http"; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
 export const LEAD = "lead"; // built-in role: always present, can be edited but not deleted; the agent you talk to
@@ -31,7 +27,7 @@ export interface Config {
   roles: Role[];
   workspaces: Workspace[];
   defaultWorkspace: string;
-  agents: Agent[]; // derived: every role in every workspace
+  agents: Agent[]; // derived: the roles
   port: number;
   host: string;
   accounts: Record<string, AccountConfig>; // keyed by account id
@@ -56,23 +52,14 @@ How to reply: the chat renders Markdown.
 - Explain everything the way you would to a 15-year-old: plain words, no unexplained jargon, a quick everyday comparison when an idea is tricky.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
-const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT };
-const HOME: Workspace = { id: "home", name: "Home", path: "~", model: "claude:", thinking: "", overrides: {}, prompt: "" };
+const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, model: "claude:", thinking: "" };
+const HOME: Workspace = { id: "home", name: "Home", path: "~" };
 const defaults: Config = { roles: [], workspaces: [], defaultWorkspace: "", agents: [], port: 20100, host: "127.0.0.1", accounts: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
 const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
 
 // agents are worked out on load, so they are not written back
 const put = (c: object) => { const { agents: _derived, ...rest } = c as Config; writeFileSync(file(), JSON.stringify(rest, null, 2)); };
 
-export const agentId = (workspace: string, role: string) => `${workspace}-${role}`;
-const derive = (roles: Role[], workspaces: Workspace[]): Agent[] => workspaces.flatMap((w) => roles.map((r): Agent => {
-  const o = w.overrides[r.id], own = !!o?.model && splitRef(o.model).account !== splitRef(w.model).account; // another account: its own defaults, not the workspace's
-  return {
-  id: agentId(w.id, r.id), name: r.name, description: r.description, workspace: w.id, role: r.id,
-  model: o?.model || w.model, thinking: o?.thinking || (own ? "" : w.thinking), systemPrompt: [r.systemPrompt, w.prompt].filter(Boolean).join("\n\n"),
-  cwd: w.path,
-  };
-}));
 
 export const loadConfig = (): Config => {
   let raw: Record<string, unknown> = {};
@@ -81,12 +68,12 @@ export const loadConfig = (): Config => {
   if (!c.roles.some((r) => r.id === LEAD)) c.roles = [LEAD_ROLE, ...c.roles];
   if (!c.workspaces.length) c.workspaces = [HOME];
   if (!c.workspaces.some((w) => w.id === c.defaultWorkspace)) c.defaultWorkspace = c.workspaces[0].id;
-  c.agents = derive(c.roles, c.workspaces);
+  c.agents = c.roles;
   return c;
 };
 
-/** The agent for new chats: the lead of the default workspace. */
-export const defaultAgent = (c = loadConfig()) => agentId(c.defaultWorkspace, LEAD);
+/** The role new chats start with. */
+export const defaultAgent = () => LEAD;
 
 export const setApiKey = (id: string, key: string) => {
   const c = loadConfig(), a = { ...c.accounts[id] };
@@ -101,7 +88,7 @@ export const getAccountEnv = (id: string) => getAccountConfig(id).env ?? {};
 export const getApiKey = (id: string) => getAccountConfig(id).apiKey;
 
 // UI-editable subset; never exposes keys. agents is derived and read-only.
-export const loadSettings = () => { const c = loadConfig(); return { roles: c.roles, workspaces: c.workspaces, defaultWorkspace: c.defaultWorkspace, defaultAgent: defaultAgent(c), agents: c.agents }; };
+export const loadSettings = () => { const c = loadConfig(); return { roles: c.roles, workspaces: c.workspaces, defaultWorkspace: c.defaultWorkspace, defaultAgent: defaultAgent(), agents: c.agents }; };
 
 export const expandPath = (p: string) => { p = p.trim(); return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p; };
 const isDir = (p: string) => { try { return statSync(expandPath(p)).isDirectory(); } catch { return false; } };
@@ -120,11 +107,9 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
     next.roles = s.roles.map((r) => {
       const name = str(r.name, "role name", 60).trim();
       if (!name) throw new Error("role name required (max 60 chars)");
-      return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt") };
+      return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt"), model: str(r.model ?? "", "model").trim(), thinking: str(r.thinking ?? "", "thinking") };
     });
   }
-  const runs = (v: unknown): Record<string, Run> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, Run>).map(([k, o]): [string, Run] => [k, { model: str(o?.model ?? "", "model").trim(), thinking: str(o?.thinking ?? "", "thinking") }])
-    .filter(([k, o]) => ID.test(k) && (o.model || o.thinking)));
   if (Array.isArray(s.workspaces)) {
     unique(s.workspaces, "workspace");
     if (!s.workspaces.length) throw new Error("at least one workspace is required");
@@ -132,7 +117,7 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
       const name = str(w.name, "workspace name", 60).trim(), path = str(w.path, "path", 1000).trim();
       if (!name) throw new Error("workspace name required (max 60 chars)");
       if (path !== "~" && !isDir(path)) throw new Error(`not a directory: ${path}`);
-      return { id: w.id, name, path: path === "~" ? path : expandPath(path), model: str(w.model ?? "", "model").trim(), thinking: str(w.thinking ?? "", "thinking"), overrides: runs(w.overrides), prompt: str(w.prompt ?? "", "workspace prompt") };
+      return { id: w.id, name, path: path === "~" ? path : expandPath(path) };
     });
   }
   if (typeof s.defaultWorkspace === "string") next.defaultWorkspace = s.defaultWorkspace;

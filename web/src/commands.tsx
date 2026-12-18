@@ -15,7 +15,7 @@ function commands(): Cmd[] {
   return [
     ...NAV.map((n): Cmd => ({ group: 'Go', label: n.label, icon: n.icon, run: () => go(n.view) })),
     ...SECTIONS.map((x): Cmd => ({ group: 'Settings', label: x.label, icon: x.icon, run: async () => { if (await go('settings')) section.value = x.id; } })),
-    ...sortAgents(settings.value.workspaces, settings.value.defaultWorkspace).map((w): Cmd => ({ group: 'New chat', label: w.name, icon: 'plus', run: () => toChat(() => newChat(`${w.id}-lead`)) })),
+    ...sortAgents(settings.value.workspaces, settings.value.defaultWorkspace).flatMap((w) => settings.value.agents.map((a): Cmd => ({ group: 'New chat', label: `${a.name} · ${w.name}`, icon: 'plus', run: () => toChat(() => newChat(a.id, w.id)) }))),
     ...chats.value.map((c): Cmd => ({ group: 'Chat', label: c.title || 'Untitled', icon: 'chat', run: () => toChat(() => openChat(c.id)) })),
   ];
 }

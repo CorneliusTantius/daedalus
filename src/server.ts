@@ -14,7 +14,7 @@ import { accounts as registry } from "./accounts/registry.js";
 import type { Usage } from "./accounts/types.js";
 import { runSubagent, subReviewed, waitSubagent } from "./features/subagent.js";
 import { activity, noteActivity } from "./features/activity.js";
-import { isSub, listSubs, renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { isSub, listSubs, renameChat, deleteChat, newAgentChat, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -228,15 +228,10 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());
   if (p === "/api/settings" && m === "PUT") {
     const b = await readBody(req);
-    for (const w of Array.isArray(b.workspaces) ? b.workspaces : []) {
-      const prov = registry.find((x) => x.id === splitRef(String(w?.model ?? "")).account);
-      if (!prov) throw new HttpError(400, `workspace "${w?.name}": pick a model`);
-      if (w.thinking && !prov.thinkingLevels?.includes(w.thinking)) throw new HttpError(400, `workspace "${w.name}": ${prov.label} has no thinking level "${w.thinking}"`);
-      for (const [role, o] of Object.entries((w.overrides ?? {}) as Record<string, { model?: string; thinking?: string }>)) {
-        const op = o?.model ? registry.find((x) => x.id === splitRef(String(o.model)).account) : prov;
-        if (!op) throw new HttpError(400, `workspace "${w.name}", ${role}: unknown model account`);
-        if (o?.thinking && !op.thinkingLevels?.includes(o.thinking as never)) throw new HttpError(400, `workspace "${w.name}", ${role}: ${op.label} has no thinking level "${o.thinking}"`);
-      }
+    for (const r of Array.isArray(b.roles) ? b.roles : []) {
+      const prov = registry.find((x) => x.id === splitRef(String(r?.model ?? "")).account);
+      if (!prov) throw new HttpError(400, `role "${r?.name}": pick a model`);
+      if (r.thinking && !prov.thinkingLevels?.includes(r.thinking)) throw new HttpError(400, `role "${r.name}": ${prov.label} has no thinking level "${r.thinking}"`);
     }
     try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
@@ -244,7 +239,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     if (m === "GET") return json(res, 200, listChats());
     if (m === "POST") {
       const b = await readBody(req);
-      try { return json(res, 200, { id: newAgentChat(typeof b.agent === "string" ? b.agent : undefined, typeof b.cwd === "string" ? b.cwd : undefined) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      try { return json(res, 200, { id: newAgentChat(typeof b.agent === "string" ? b.agent : undefined, typeof b.workspace === "string" ? b.workspace : undefined) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
     }
   }
   const mm = /^\/api\/chats\/([^/]+)(?:\/(messages|stop|stream))?$/.exec(p);

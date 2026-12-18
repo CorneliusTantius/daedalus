@@ -8,7 +8,7 @@ import { agentLabel } from '../label';
 // Server-owned run history is not editable; compare and save only the fields the form controls.
 type Row = Routine & { key: string; isNew: boolean };
 const toRow = (r: Routine): Row => ({ ...r, key: r.id, isNew: false });
-const strip = (r: Row) => ({ id: r.id.trim(), name: r.name.trim(), agent: r.agent, prompt: r.prompt.trim(), schedule: r.schedule, enabled: r.enabled });
+const strip = (r: Row) => ({ id: r.id.trim(), name: r.name.trim(), agent: r.agent, workspace: r.workspace, prompt: r.prompt.trim(), schedule: r.schedule, enabled: r.enabled });
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const when = (r: Routine) => r.schedule.kind === 'interval'
@@ -24,7 +24,7 @@ export function RoutinesPage() {
   const cur = rows.find((r) => r.key === sel);
   const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
   const add = () => {
-    const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: '', agent: settings.value.defaultAgent || agents[0]?.id || '', prompt: '', schedule: { kind: 'daily', time: '09:00', days: [] }, enabled: true, isNew: true };
+    const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: '', agent: settings.value.defaultAgent || agents[0]?.id || '', workspace: settings.value.defaultWorkspace || settings.value.workspaces[0]?.id || '', prompt: '', schedule: { kind: 'daily', time: '09:00', days: [] }, enabled: true, isNew: true };
     setRows([...rows, r]); setSel(r.key);
   };
   const del = async () => {
@@ -76,6 +76,13 @@ export function RoutinesPage() {
               options={[
                 ...(agents.some((a) => a.id === cur.agent) ? [] : [{ value: cur.agent, label: `${cur.agent || 'Choose an agent'} (missing)` }]),
                 ...agents.map((a) => ({ value: a.id, label: agentLabel(a.id) })),
+              ]} />
+          </Field>
+          <Field id="rtws" label="Workspace">
+            <Select id="rtws" value={cur.workspace} onChange={(workspace) => set({ workspace })}
+              options={[
+                ...(settings.value.workspaces.some((w) => w.id === cur.workspace) ? [] : [{ value: cur.workspace, label: `${cur.workspace || 'Choose a workspace'} (missing)` }]),
+                ...settings.value.workspaces.map((w) => ({ value: w.id, label: w.name })),
               ]} />
           </Field>
         </Sec>

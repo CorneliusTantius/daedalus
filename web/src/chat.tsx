@@ -85,8 +85,7 @@ function Subs({ id }: { id: string }) {
 // What shows in a chat with no messages yet: a mission-control home (what runs, where you left off).
 function Launch() {
   const m = chatMeta.value;
-  const agent = settings.value.agents.find((a) => a.id === m.agent?.id);
-  const ws = settings.value.workspaces.find((w) => w.id === agent?.workspace)?.name;
+  const ws = settings.value.workspaces.find((w) => w.id === m.workspace)?.name;
   const model = m.model && (modelOf(m.model) || accountOf(m.model)?.label);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -95,7 +94,7 @@ function Launch() {
   return (
     <div class="home-wrap">
       <div class="home-head">
-        <p class="home-meta"><span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>{[ws, agent?.name ?? m.agent?.name, model].filter(Boolean).join(' · ') || 'Daedalus'}</p>
+        <p class="home-meta"><span class="home-mark" aria-hidden="true"><Icon n="logo" /></span>{[ws, m.agent?.name, model].filter(Boolean).join(' · ') || 'Daedalus'}</p>
         <h2>{greet}.</h2>
         <p class="home-ready">Ready when you are.</p>
       </div>

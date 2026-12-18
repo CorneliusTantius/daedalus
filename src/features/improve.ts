@@ -40,10 +40,10 @@ Put each lesson in one place only:
 Everything you return is applied at once, so be sure. Reply with JSON only, at most 5 items: {"suggestions":[{"kind":"memory","text":"...","replace":"(optional old line)","why":"..."}]}. Nothing to add: {"suggestions":[]}`;
 
 /** Turns the reviewer's reply into suggestions, dropping anything malformed or unchanged. */
-export const parseSuggestions = (reply: string, chat: string, agentId: string): Suggestion[] => {
+export const parseSuggestions = (reply: string, chat: string): Suggestion[] => {
   const raw = JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1))?.suggestions;
   if (!Array.isArray(raw)) return [];
-  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === agentId), skills = loadSkills(), builtin = builtinSkillIds(), workspace = agent?.workspace ?? cfg.defaultWorkspace, memory = loadMemory(workspace);
+  const workspace = getChat(chat)?.workspace ?? loadConfig().defaultWorkspace, skills = loadSkills(), builtin = builtinSkillIds(), memory = loadMemory(workspace);
   return raw.slice(0, 5).flatMap((x: any): Suggestion[] => {
     const base = { id: randomUUID(), why: String(x?.why ?? "").slice(0, 300), chat, createdAt: Date.now(), target: "" };
     const text = String(x?.kind === "skill" ? skillText(x, skills) : x?.text ?? "").trim();
@@ -73,13 +73,12 @@ const skillText = (x: any, skills: ReturnType<typeof loadSkills>) => {
 const memoryLines = (m: string) => m.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
 
 export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>) => {
-  const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === chat.agent.id), ws = agent?.workspace ?? cfg.defaultWorkspace;
   // whole bodies, so an existing skill can be rewritten without losing what it says
   // shortcut: every body goes in each review; pick the relevant ones once skills grow large.
   const builtin = builtinSkillIds(), skills = loadSkills().filter((k) => !builtin.includes(k.id))
     .map((k) => `<skill id="${k.id}" description="${k.description}">\n${k.body}\n</skill>`).join("\n");
   const lines = chat.events.map((e) => e.type === "user" ? `USER: ${e.text}` : e.type === "text" ? e.text : e.type === "tool" ? `[tool ${e.name}] ${e.detail ?? ""}` : e.type === "toolResult" ? `${e.error ? "[that call failed] " : "[result] "}${e.text.slice(0, 300)}` : "").filter(Boolean).join("\n");
-  return `Current memory:\n${loadMemory(ws)}\n\nExisting skills:\n${skills || "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
+  return `Current memory:\n${loadMemory(chat.workspace)}\n\nExisting skills:\n${skills || "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
 };
 
 // Reviews run one at a time; chats that finish meanwhile wait their turn.
@@ -102,7 +101,7 @@ const review = async (chatId: string, account: (id: string) => Account | undefin
       if (ev.type === "text") reply += ev.text;
       else if (ev.type === "error") throw new Error(ev.message);
     }
-    applySuggestions(parseSuggestions(reply, chatId, chat.agent.id));
+    applySuggestions(parseSuggestions(reply, chatId));
   } catch (e) {
     save({ ...read(), lastError: (e as Error).message });
   }

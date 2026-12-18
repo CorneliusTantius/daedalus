@@ -1,6 +1,6 @@
 # Daedalus
 
-A personal agent server with a web chat UI. You talk to one lead agent per workspace (a project folder with its own model and memory; every connector and skill works everywhere); it can fire one-off subagents (another role, such as a researcher) for side work and get their answer back. Accounts: a Claude or ChatGPT plan, GitHub Copilot, or API keys and your own endpoints (LiteLLM, OpenRouter, ...). Also routines (scheduled runs).
+A personal agent server with a web chat UI. You talk to one lead agent per workspace (a project folder with its own memory; every role, connector and skill works everywhere); it can fire one-off subagents (another role, such as a researcher) for side work and get their answer back. Accounts: a Claude or ChatGPT plan, GitHub Copilot, or API keys and your own endpoints (LiteLLM, OpenRouter, ...). Also routines (scheduled runs).
 
 ## Start
 

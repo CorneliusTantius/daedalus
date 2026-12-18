@@ -230,8 +230,8 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
       <Sec title="Agents using this account">
         {users.length
           ? <ul class="uses">{users.map((a) => {
-            const ws = settings.value.workspaces.find((w) => w.id === a.workspace)?.name ?? a.workspace, w = act[a.id];
-            return <li><span class="t">{a.name} · {ws}</span><span class="hint">{w ? `${w.runs} run${w.runs === 1 ? '' : 's'} · ${w.tools} tool calls this week` : 'idle this week'} · {a.model.split(':').slice(1).join(':') || 'default model'}</span></li>;
+            const w = act[a.id];
+            return <li><span class="t">{a.name}</span><span class="hint">{w ? `${w.runs} run${w.runs === 1 ? '' : 's'} · ${w.tools} tool calls this week` : 'idle this week'} · {a.model.split(':').slice(1).join(':') || 'default model'}</span></li>;
           })}</ul>
           : <p class="hint">None yet.</p>}
       </Sec>

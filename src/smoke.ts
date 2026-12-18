@@ -69,7 +69,7 @@ const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c
 // a fresh install has no data folder yet: saving a routine must create it
 rmSync(DATA, { recursive: true, force: true });
 const firstAgent = (await (await call("/api/settings")).json()).defaultAgent;
-assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
+assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, workspace: "home", prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
 assert.equal((await call("/api/routines", "PUT", { routines: [] })).status, 200);
 
 // same for saving a sign-in (signOut writes oauth.json the same way sign-in does)
@@ -141,7 +141,7 @@ assert.equal(await claudeSignedIn(), false);
 rmSync(creds);
 // routines: validation, create-only, run opens a chat with the instruction, schedule math
 const agentId = (await (await call("/api/settings")).json()).defaultAgent;
-const rt = { id: "t1", name: "T", agent: agentId, prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
+const rt = { id: "t1", name: "T", agent: agentId, workspace: "home", prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
 assert.equal((await call("/api/routines", "POST", { ...rt, schedule: { kind: "interval", minutes: 1 } })).status, 400);
 assert.equal((await call("/api/routines", "POST", { ...rt, agent: "nope" })).status, 400);
 assert.equal((await call("/api/routines", "POST", rt)).status, 201);
@@ -175,7 +175,7 @@ assert.match(await runSubagent({ agent: "lead", prompt: "x", from: slow[0].chat 
 for (const x of slow) { await call(`/api/chats/${x.chat}/stop`, "POST"); await waitSubagent(x.chat); }
 assert.deepEqual(await (await call(`/api/chats/${asker}/subs`)).json(), []); // none still working
 const act = await (await call("/api/activity")).json();
-assert.ok(act["home-lead"]?.runs > 0, JSON.stringify(act)); // every run is counted for its agent
+assert.ok(act["lead"]?.runs > 0, JSON.stringify(act)); // every run is counted for its agent
 await call(`/api/chats/${asker}`, "DELETE");
 
 // a role's short description is trimmed and kept
@@ -187,17 +187,17 @@ assert.equal((await (await call("/api/settings")).json()).agents[0].description,
 mkdirSync(join(DATA, "memory"), { recursive: true });
 writeFileSync(join(DATA, "memory", "home.md"), "# Memory\n- Likes spaces\n");
 const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "subagent", description: "d", body: "b" }] });
-const found = parseSuggestions(`Sure: ${reply}`, "c1", "home-lead");
+const found = parseSuggestions(`Sure: ${reply}`, "c1");
 assert.deepEqual(found.map((x) => x.kind), ["memory", "memory"]); // prompt edits are gone, built-in skills cannot be overwritten
 assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
-assert.ok(reviewPrompt({ id: "c1", agent: { id: "home-lead", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
-const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1", "home-lead");
+assert.ok(reviewPrompt({ id: "c1", agent: { id: "lead", name: "d" }, events: [] } as never).includes("run the deploy script")); // the reviewer reads whole skills
+const asked = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", body: "run deploy, then check" }] }), "c1");
 applySuggestions([...found, ...asked]);
 assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n- Likes tabs\n- Uses x270\n"); // replaced one line, added one
 assert.equal(JSON.parse(readFileSync(join(DATA, "improve.json"), "utf8")).applied.at(-1).before, "run the deploy script");
 assert.equal((await (await call("/api/skills")).json()).find((k: { id: string }) => k.id === "deploy").body, "run deploy, then check");
 // a patch edits only what it names and is dropped unless its text is there exactly once; a skill nobody reads for a month is archived, not deleted
-const pk = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", patch: [{ old: "run deploy", new: "run deploy twice" }] }, { kind: "skill", id: "deploy", description: "d", patch: [{ old: "nope", new: "x" }] }] }), "c1", "home-lead");
+const pk = parseSuggestions(JSON.stringify({ suggestions: [{ kind: "skill", id: "deploy", description: "how to deploy", patch: [{ old: "run deploy", new: "run deploy twice" }] }, { kind: "skill", id: "deploy", description: "d", patch: [{ old: "nope", new: "x" }] }] }), "c1");
 assert.deepEqual(pk.map((x) => x.text), ["run deploy twice, then check"]);
 markMade("deploy");
 assert.deepEqual(curateSkills(Date.now() + 5 * 864e5), []);
@@ -213,23 +213,26 @@ assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n-
 // workspaces: each has its own memory, and a subagent called by a bare role stays in the asker's workspace
 const ws0 = await (await call("/api/settings")).json();
 const work = { ...ws0.workspaces[0], id: "work", name: "Work" };
-assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
+const reviewer = { id: "reviewer", name: "Athena", description: "", systemPrompt: "review", model: "claude:big-model", thinking: "" };
+assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, reviewer] })).status, 200);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
-assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);
-// a role can use its own model/thinking in one workspace; a bad thinking level is refused
-const ov = (o: object) => call("/api/settings", "PUT", { workspaces: [{ ...work, overrides: { reviewer: o } }, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] });
-assert.equal((await ov({ model: "claude:big-model", thinking: "" })).status, 200);
-assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "work-reviewer").model, "claude:big-model");
-assert.equal((await ov({ model: "", thinking: "nope" })).status, 400);
-assert.equal((await ov({ model: "nope:big-model", thinking: "" })).status, 400);
-assert.equal((await call("/api/settings", "PUT", { workspaces: [work, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
+assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["lead", "reviewer"]);
+// a role's model applies in every workspace; a bad thinking level or model account is refused
+const withRole = (r: object) => call("/api/settings", "PUT", { roles: [...ws0.roles, { ...reviewer, ...r }] });
+assert.equal((await withRole({ model: "claude:other-model" })).status, 200);
+assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "reviewer").model, "claude:other-model");
+assert.equal((await withRole({ thinking: "nope" })).status, 400);
+assert.equal((await withRole({ model: "nope:big-model" })).status, 400);
+assert.equal((await call("/api/settings", "PUT", { workspaces: [work, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, reviewer] })).status, 200);
 assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at work\n" })).status, 200);
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
 assert.equal((await call("/api/memory?workspace=nope")).status, 404);
-const wsBoss = await (await call("/api/chats", "POST", { agent: "work-lead" })).json();
+const wsBoss = await (await call("/api/chats", "POST", { agent: "lead", workspace: "work" })).json();
 const wsSub = await runSubagent({ agent: "reviewer", prompt: "slow review", from: wsBoss.id }, 300); // still running: kept until it answers
 assert.ok(wsSub.running);
-assert.equal((await (await call(`/api/chats/${wsSub.chat}`)).json()).agent.id, "work-reviewer");
+const subInfo = await (await call(`/api/chats/${wsSub.chat}`)).json();
+assert.equal(subInfo.agent.id, "reviewer");
+assert.equal(subInfo.workspace, "work"); // a subagent works in the asker's workspace
 await call(`/api/chats/${wsSub.chat}/stop`, "POST");
 assert.equal((await waitSubagent(wsSub.chat))?.running, false);
 for (let i = 0; i < 100 && (await call(`/api/chats/${wsSub.chat}`)).status !== 404; i++) await new Promise((r) => setTimeout(r, 50));
