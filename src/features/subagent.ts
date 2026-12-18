@@ -1,5 +1,5 @@
 import { agentId, loadConfig } from "../core/config.js";
-import { getChat, newAgentChat, sendMessage } from "../core/chats.js";
+import { deleteChat, getChat, isSub, listSubs, newAgentChat, sendMessage } from "../core/chats.js";
 
 // "<workspace>-<role>", or just a role ("researcher"): that role in the workspace of the chat asking (else the default one).
 const pick = (v: unknown, from?: string) => {
@@ -22,19 +22,25 @@ const answer = (id: string) => {
 // shortcut: waits by polling twice a second; a shell tool's own timeout (often 10 min) caps a call, so long runs return {running} and the caller waits again.
 const wait = async (id: string, ms: number) => {
   for (const end = Date.now() + ms; getChat(id)?.running && Date.now() < end;) await new Promise((r) => setTimeout(r, 500));
-  return answer(id);
+  const a = answer(id);
+  if (!a.running) deleteChat(id); // one-off: gone once its answer is handed back
+  return a;
 };
 
 /** Starts a one-off subagent in its own chat and waits for its reply. */
 export const runSubagent = async (b: { agent?: unknown; prompt?: unknown; from?: unknown }, ms = WAIT) => {
   const prompt = typeof b.prompt === "string" ? b.prompt.trim() : "";
   if (!prompt) throw new Error("prompt is required");
-  const from = typeof b.from === "string" ? b.from : undefined;
-  const id = newAgentChat(pick(b.agent, from));
+  // only a real chat may start one, never a subagent: otherwise they spawn each other without end
+  const from = typeof b.from === "string" ? b.from : "";
+  if (!getChat(from)) throw new Error('"from" must be your chat id ($DAEDALUS_CHAT)');
+  if (isSub(from)) throw new Error("a subagent cannot start subagents: do the work yourself");
+  if (listSubs().filter((s) => s.running).length >= MAX) throw new Error(`${MAX} subagents are already running: wait for them first`);
+  const id = newAgentChat(pick(b.agent, from), undefined, true);
   const err = sendMessage(id, prompt);
-  if (err) throw new Error(`could not start: ${err}`);
+  if (err) { deleteChat(id); throw new Error(`could not start: ${err}`); }
   return wait(id, ms);
 };
 
 export const waitSubagent = (id: string, ms = WAIT) => (getChat(id) ? wait(id, ms) : undefined);
-export const WAIT = 8 * 60_000;
+export const WAIT = 8 * 60_000, MAX = 4;

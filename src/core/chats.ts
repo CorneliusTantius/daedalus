@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { defaultAgent, enabledConnectors, expandPath, loadConfig, splitRef } from "./config.js";
-import { withSkills } from "../features/skills.js";
+import { withSkills, loadSkills } from "../features/skills.js";
 import { memoryUpdate, withMemory } from "../features/memory.js";
 import { nameChat } from "../features/title.js";
 import { noteSkillUse } from "../features/skills.js";
@@ -13,7 +13,7 @@ import { getAccount } from "../accounts/registry.js";
 import type { AgentEvent, Account } from "../accounts/types.js";
 
 // model: a model reference ("<account>:<model id>")
-export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number };
+export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number; sub?: true }; // sub: a one-off subagent run, kept out of the list and deleted once it answers
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
@@ -48,8 +48,8 @@ const load = (id: string): Chat | undefined => {
   return chat;
 };
 
-export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string }) => {
-  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now() };
+export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; sub?: true }) => {
+  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now(), ...(o.sub && { sub: o.sub }) };
   writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
   cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
   return meta.id;
@@ -62,12 +62,12 @@ export const agentCwd = (agentId?: string) => {
 };
 
 /** A fresh chat set up from an agent (a role in a workspace). Throws Error with a user-facing message. */
-export const newAgentChat = (agentId?: string, cwd?: string) => {
+export const newAgentChat = (agentId?: string, cwd?: string, sub?: true) => {
   const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
   if (!agent) throw new Error("unknown agent");
   if (!resolve(splitRef(agent.model).account)) throw new Error(`workspace "${agent.workspace}" has no model picked, or its account is gone`);
   const { model, thinking, systemPrompt } = agent;
-  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd) });
+  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd), sub });
 };
 
 const titleOf = (c: Chat) => {
@@ -82,10 +82,13 @@ const agentOf = (m: Meta, agents = loadConfig().agents) => {
   return { id: a.id, name: agents.find((x) => x.id === a.id)?.name ?? a.name };
 };
 
+export const isSub = (id: string) => !!load(id)?.meta.sub;
+export const listSubs = () => readdirSync(dir()).flatMap((f) => { const c = f.endsWith(".jsonl") && validId(f.slice(0, -6)) ? load(f.slice(0, -6)) : undefined; return c?.meta.sub ? [{ id: c.meta.id, running: !!c.run }] : []; });
+
 export const listChats = () => {
   const { agents } = loadConfig();
   return readdirSync(dir()).filter((f) => f.endsWith(".jsonl") && validId(f.slice(0, -6)))
-    .flatMap((f) => { const c = load(f.slice(0, -6)); return c ? [c] : []; })
+    .flatMap((f) => { const c = load(f.slice(0, -6)); return c && !c.meta.sub ? [c] : []; })
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((c) => ({ id: c.meta.id, title: titleOf(c), updatedAt: c.updatedAt, running: !!c.run, agent: agentOf(c.meta, agents) }));
 };
@@ -144,7 +147,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     try {
       for (let attempt = 0; ; attempt++) {
         let got = false, retry = false;
-        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, c.meta.sub ? (agent?.skills ?? loadSkills().map((k) => k.id)).filter((k) => k !== "subagent") : agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
           idle.refresh();
           if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again
@@ -211,6 +214,7 @@ export const resumeInterrupted = () => {
   const day = Date.now() - 24 * 3600_000;
   for (const f of readdirSync(dir())) {
     const id = f.slice(0, -6), c = f.endsWith(".jsonl") && validId(id) ? load(id) : undefined, last = c?.events.at(-1);
+    if (c?.meta.sub && !c.run) { deleteChat(id); continue; } // nobody waits for a cut-off subagent any more
     if (c && !c.run && last && last.type !== "done" && last.type !== "error" && c.updatedAt > day) sendMessage(id, "The server restarted mid-run, continue where you left off.");
   }
 };

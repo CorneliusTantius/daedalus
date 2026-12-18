@@ -1,4 +1,5 @@
 import "./smoke-home.js"; // keep first: the test must never touch the real ~/.daedalus
+import { runSubagent, waitSubagent } from "./features/subagent.js";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { createServer, request } from "node:http";
@@ -156,13 +157,22 @@ assert.ok(!isDue({ ...base2, lastRun: at(8, 30).getTime() }, at(9, 0))); // alre
 assert.ok(!isDue({ ...base2, schedule: { kind: "daily", time: "08:30", days: [2] } }, at(9, 0))); // wrong weekday
 assert.ok(isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(1, 0)) && !isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(0, 59)));
 // one-off subagent: runs once in its own chat and the call returns its answer
-const sub = await (await call("/api/subagent", "POST", { agent: "lead", prompt: "sub" })).json();
+const { id: asker } = await (await call("/api/chats", "POST", {})).json();
+assert.equal((await call("/api/subagent", "POST", { agent: "lead", prompt: "sub" })).status, 400); // no "from": refused
+const sub = await (await call("/api/subagent", "POST", { agent: "lead", prompt: "sub", from: asker })).json();
 assert.ok(!sub.running && sub.text === "hi subend" && !sub.error, JSON.stringify(sub));
-assert.equal((await (await call(`/api/subagent/${sub.chat}`)).json()).text, "hi subend");
+assert.equal((await call(`/api/subagent/${sub.chat}`)).status, 404); // deleted once it answered
+assert.ok(!(await (await call("/api/chats")).json()).some((c: { id: string }) => c.id === sub.chat));
 assert.equal((await call("/api/subagent/nope")).status, 404);
-assert.equal((await call("/api/subagent", "POST", { agent: "ghost", prompt: "x" })).status, 400);
-assert.equal((await call("/api/subagent", "POST", { agent: "lead", prompt: " " })).status, 400);
-await call(`/api/chats/${sub.chat}`, "DELETE");
+assert.equal((await call("/api/subagent", "POST", { agent: "ghost", prompt: "x", from: asker })).status, 400);
+assert.equal((await call("/api/subagent", "POST", { agent: "lead", prompt: " ", from: asker })).status, 400);
+// a subagent cannot start another, and at most 4 run at once
+const slow = await Promise.all([1, 2, 3, 4].map(() => runSubagent({ agent: "lead", prompt: "slow", from: asker }, 200)));
+assert.ok(slow.every((x) => x.running));
+assert.match(await runSubagent({ agent: "lead", prompt: "x", from: asker }).catch((e) => e.message), /already running/);
+assert.match(await runSubagent({ agent: "lead", prompt: "x", from: slow[0].chat }).catch((e) => e.message), /cannot start subagents/);
+for (const x of slow) { await call(`/api/chats/${x.chat}/stop`, "POST"); await waitSubagent(x.chat); }
+await call(`/api/chats/${asker}`, "DELETE");
 
 // a role's short description is trimmed and kept
 const { roles: was } = await (await call("/api/settings")).json();
@@ -216,9 +226,12 @@ assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
 assert.equal((await call("/api/memory?workspace=nope")).status, 404);
 const wsBoss = await (await call("/api/chats", "POST", { agent: "work-lead" })).json();
-const wsSub = await (await call("/api/subagent", "POST", { agent: "reviewer", prompt: "review it", from: wsBoss.id })).json();
+const wsSub = await runSubagent({ agent: "reviewer", prompt: "slow review", from: wsBoss.id }, 300); // still running: kept until it answers
+assert.ok(wsSub.running);
 assert.equal((await (await call(`/api/chats/${wsSub.chat}`)).json()).agent.id, "work-reviewer");
-await call(`/api/chats/${wsSub.chat}`, "DELETE");
+await call(`/api/chats/${wsSub.chat}/stop`, "POST");
+assert.equal((await waitSubagent(wsSub.chat))?.running, false);
+assert.equal((await call(`/api/chats/${wsSub.chat}`)).status, 404);
 await call(`/api/chats/${wsBoss.id}`, "DELETE");
 assert.equal((await call("/api/settings", "PUT", { workspaces: ws0.workspaces, roles: ws0.roles })).status, 200);
 
