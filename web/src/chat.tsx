@@ -217,7 +217,7 @@ function Composer() {
           : <button class="send" type="submit" aria-label="Send" title="Send" disabled={!text.trim() || !chatMeta.value.model}><Icon n="send" /></button>}
       </div>
       <div class="cfootnote">
-        <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div class="cpick">
           <ModelPick id="cmodel" label="Model" hideLabel value={chatMeta.value.model ?? ''} onChange={(model) => setChatRun(model, model.split(':')[0] === (chatMeta.value.model ?? '').split(':')[0] ? chatMeta.value.thinking ?? '' : '')} />
           {!!accountOf(chatMeta.value.model ?? '')?.thinkingLevels.length && (
             <Select id="cthink" aria-label="Thinking level" value={chatMeta.value.thinking ?? ''} onChange={(thinking) => setChatRun(chatMeta.value.model ?? '', thinking)}
