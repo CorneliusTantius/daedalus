@@ -129,6 +129,7 @@ assert.equal((await call(`/api/chats/${id2}`, "DELETE")).status, 204);
 const provs = await (await call("/api/accounts")).json();
 assert.deepEqual(provs.map((x: { id: string }) => x.id), ["claude", "chatgpt", "copilot", "api"]);
 assert.ok(Array.isArray(await (await call("/api/models")).json()));
+assert.equal(await (await call("/api/accounts/api/usage")).json(), null); // API keys have no plan limits
 assert.ok(provs.every((x: { hasKey: boolean }) => typeof x.hasKey === "boolean"));
 assert.deepEqual((await (await call(`/api/accounts/${provs[0].id}/models`)).json()).models.constructor, Array);
 // Claude shows signed in only while its credentials can still work, not just because the file exists

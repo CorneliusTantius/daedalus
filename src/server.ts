@@ -13,6 +13,7 @@ import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
 import { detectImport, runImport } from "./accounts/importer.js";
 import { accounts as registry } from "./accounts/registry.js";
+import type { Usage } from "./accounts/types.js";
 import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
@@ -74,6 +75,16 @@ const models = async (prov: (typeof registry)[number]) => {
   return v;
 };
 
+// Plan usage moves slowly and reading it starts a process, so it is cached for a minute per account.
+const usageCache = new Map<string, { at: number; v: Usage | null }>();
+const usageOf = async (a: (typeof registry)[number]) => {
+  const hit = usageCache.get(a.id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const v = a.usage ? await a.usage().catch(() => null) : null;
+  usageCache.set(a.id, { at: Date.now(), v });
+  return v;
+};
+
 const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   const m = req.method, p = url.pathname;
 
@@ -89,11 +100,12 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
       endpoints: (pcs[p.id]?.endpoints ?? []).map(({ name, baseUrl, apiKey, api, headers, models }) => ({ name, baseUrl, hasKey: !!apiKey, api: api ?? "openai-completions", headers: headers ?? {}, models: models ?? [] })),
     }))));
   }
-  const pm = /^\/api\/accounts\/([^/]+)(\/models|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
+  const pm = /^\/api\/accounts\/([^/]+)(\/models|\/usage|\/import|\/config|\/catalog|\/test|\/keys\/[^/]+|\/login|\/login\/code|\/logout)?$/.exec(p);
   if (pm) {
     const prov = registry.find((x) => x.id === decodeURIComponent(pm[1]));
     if (!prov) throw new HttpError(404, "not found");
     if (pm[2] === "/models" && m === "GET") return json(res, 200, await models(prov));
+    if (pm[2] === "/usage" && m === "GET") return json(res, 200, await usageOf(prov));
     if (pm[2] === "/catalog" && m === "GET") return json(res, 200, prov.catalog ? await prov.catalog().catch(() => []) : []);
     if (pm[2] === "/test" && m === "POST") {
       const b = await readBody(req);

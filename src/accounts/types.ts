@@ -58,7 +58,11 @@ export interface CatalogEntry { id: string; name: string; configured: boolean; s
 
 export interface EndpointProbe { name?: string; baseUrl: string; apiKey: string; api?: string }
 
+// What a plan allows and how much of it is used. used: 0-100 percent of the window; resetsAt: epoch ms.
+export interface Usage { plan?: string; limits: { label: string; used: number; resetsAt?: number; detail?: string }[] }
+
 export interface Account {
+  usage?(): Promise<Usage | null>; // plan limits, for accounts that have them (null = signed out or no plan)
   auth: AuthInfo;
   catalog?(): Promise<CatalogEntry[]>; // accounts that front many providers; keys are stored per entry id via setAccountKey
   testEndpoint?(e: EndpointProbe): Promise<{ ok: boolean; message: string }>; // accounts with custom endpoints: check one without saving

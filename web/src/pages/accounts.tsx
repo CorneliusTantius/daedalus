@@ -3,8 +3,8 @@ import { Icon } from '../icons';
 import { KV } from '../kv';
 import { Sec, Select } from '../ui';
 import {
-  settings, setApiKey, reloadAccounts, importLogin, startLogin, submitLoginCode, cancelLogin, logoutAccount, loadCatalog, setSubKey, probeEndpoint,
-  type CatalogEntry, type EndpointBody, type Account,
+  settings, setApiKey, reloadAccounts, importLogin, startLogin, submitLoginCode, cancelLogin, logoutAccount, loadCatalog, setSubKey, probeEndpoint, loadUsage,
+  type CatalogEntry, type EndpointBody, type Account, type Usage,
 } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
@@ -109,6 +109,27 @@ function Endpoints({ p, d, setD }: { p: Account; d: Draft; setD: (d: Draft) => v
   );
 }
 
+// "in 3h", "in 2d": when a usage window starts over
+const until = (t: number) => { const h = Math.max(0, (t - Date.now()) / 3_600_000); return h < 1 ? `in ${Math.ceil(h * 60)}m` : h < 48 ? `in ${Math.round(h)}h` : `in ${Math.round(h / 24)}d`; };
+
+function UsageSec({ u }: { u: Usage }) {
+  if (!u.limits.length) return null;
+  return (
+    <Sec title="Usage">
+      <ul class="usage">
+        {u.limits.map((l) => (
+          <li>
+            <div class="urow"><span>{l.label}</span><span class="hint">{l.detail ?? `${Math.round(l.used)}%`}{l.resetsAt ? ` · resets ${until(l.resetsAt)}` : ''}</span></div>
+            <div class={l.used >= 100 ? 'ubar full' : l.used >= 80 ? 'ubar warn' : 'ubar'} role="meter" aria-label={l.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(l.used)}>
+              <i style={{ width: `${Math.min(100, Math.max(0, l.used))}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Sec>
+  );
+}
+
 export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Draft) => void }) {
   const [key, setKey] = useState('');
   const [mode, setMode] = useState<'account' | 'key'>(p.hasKey ? 'key' : 'account');
@@ -116,11 +137,13 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
   const [dcode, setDcode] = useState(''); // one-time code to type at the link (device sign-in: no paste-back)
   const [code, setCode] = useState('');
   const [ok, setOk] = useState(false);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const loggedIn = !!p.login?.loggedIn;
   const { account, key: keyInfo } = p.auth;
   const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the account's own check wins
   const keyAct = async (v: string) => { try { await setApiKey(p.id, v); setKey(''); } catch (x) { toastError(x); } };
   useEffect(() => { setUrl(''); setCode(''); setOk(false); setKey(''); setMode(p.hasKey ? 'key' : 'account'); }, [p.id]);
+  useEffect(() => { let live = true; setUsage(null); loadUsage(p.id).then((u) => live && setUsage(u), () => {}); return () => { live = false; }; }, [p.id, loggedIn]);
   useEffect(() => {
     if (!url) return;
     const t = setInterval(() => reloadAccounts().catch(() => {}), 2000);
@@ -137,7 +160,10 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
       <div class="phead">
         <h3 class="ptitle">{p.label}</h3>
         <span class={p.hasKey || p.subKeys || signedIn ? 'chip ok' : 'chip'}>{status}</span>
+        {usage?.plan && <span class="chip">{usage.plan}</span>}
       </div>
+
+      {usage && <UsageSec u={usage} />}
 
       {(account || keyInfo) && <Sec title="Authentication">
         {account && keyInfo && (

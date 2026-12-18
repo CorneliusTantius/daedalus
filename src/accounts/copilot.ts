@@ -1,7 +1,7 @@
 import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-sdk";
 import { getApiKey, getAccountEnv } from "../core/config.js";
 import { accountDir } from "../core/paths.js";
-import type { AgentEvent, Account, LoginHandler, RunOptions } from "./types.js";
+import type { AgentEvent, Account, LoginHandler, RunOptions, Usage } from "./types.js";
 
 // One lazily-started client shared by all chats. A token change needs a restart (shortcut).
 let clientP: Promise<CopilotClient> | undefined;
@@ -115,5 +115,23 @@ const copilotLogin: LoginHandler = {
   logout() { cancelFlow(); void getClient().then((c) => c.rpc.account.logout({})).catch(() => {}); },
 };
 
-export const copilot: Account = { id: "copilot", login: copilotLogin, systemPrompt: "replace", connectors: true, noTools: true, label: "GitHub Copilot", run, models,
+// Monthly quotas of the signed-in GitHub account; code completions are left out since agents never use them.
+type Quota = { entitlement: number; remaining: number; percent_remaining: number; unlimited: boolean; has_quota: boolean };
+const QUOTAS: Record<string, string> = { chat: "Chat messages", premium_interactions: "Premium requests" };
+async function usage(): Promise<Usage | null> {
+  try {
+    const u = ((await (await getClient()).rpc.account.getAllUsers())[0]?.authInfo as { copilotUser?: unknown } | undefined)?.copilotUser as
+      { access_type_sku?: string; copilot_plan?: string; quota_reset_date_utc?: string; quota_snapshots?: Record<string, Quota> } | undefined;
+    if (!u) return null;
+    const resetsAt = u.quota_reset_date_utc ? Date.parse(u.quota_reset_date_utc) : undefined;
+    const limits = Object.entries(u.quota_snapshots ?? {}).filter(([id, q]) => QUOTAS[id] && q.has_quota && !q.unlimited && q.entitlement > 0)
+      .map(([id, q]) => ({ label: QUOTAS[id], used: Math.round(100 - q.percent_remaining), resetsAt, detail: `${q.entitlement - q.remaining} of ${q.entitlement}` }));
+    const plan = u.access_type_sku?.startsWith("free") ? "Copilot Free" : u.copilot_plan ? `Copilot ${u.copilot_plan[0].toUpperCase()}${u.copilot_plan.slice(1)}` : undefined;
+    return { plan, limits };
+  } catch {
+    return null; // signed out / runtime unavailable
+  }
+}
+
+export const copilot: Account = { id: "copilot", usage, login: copilotLogin, systemPrompt: "replace", connectors: true, noTools: true, label: "GitHub Copilot", run, models,
   auth: { account: "GitHub account", key: { label: "GitHub token", hint: "A token whose account has Copilot, e.g. the output of `gh auth token` or a fine-grained token with Copilot access." } }, thinkingLevels: ["low", "medium", "high", "xhigh"] }; // no importSources: login lives in the OS keychain / a GitHub token, not a copyable file (unverified)

@@ -170,3 +170,11 @@ dialog.settings[open]{display:flex;flex-direction:column}
 .learned{display:grid;gap:.4rem;margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--line)}
 .lrow{display:flex;gap:.8rem;align-items:center;justify-content:space-between;font-size:.82rem;color:var(--fg2)}
 .lrow b{color:var(--fg);font-weight:500}
+
+/* account usage: one thin bar per plan window */
+.usage{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.9rem}
+.urow{display:flex;justify-content:space-between;gap:1rem;margin-bottom:.4rem;font-size:.85rem}
+.ubar{height:4px;border-radius:var(--pill);background:var(--surface3);overflow:hidden}
+.ubar>i{display:block;height:100%;border-radius:inherit;background:var(--acc);transition:width .4s var(--ease)}
+.ubar.warn>i{background:var(--warn)}
+.ubar.full>i{background:var(--err)}

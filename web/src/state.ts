@@ -189,6 +189,9 @@ export const loadModels = (id: string) =>
 // every model of every connected account
 export interface ModelRef { ref: string; label: string; account: string; accountLabel: string }
 export const loadAllModels = () => api<ModelRef[]>('/models');
+// plan limits of one account; null when it has none or is signed out
+export interface Usage { plan?: string; limits: { label: string; used: number; resetsAt?: number; detail?: string }[] }
+export const loadUsage = (id: string) => api<Usage | null>(`/accounts/${id}/usage`);
 
 export function ago(t: number) {
   const s = Math.max(0, (Date.now() - t) / 1000);

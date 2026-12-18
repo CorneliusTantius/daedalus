@@ -2,7 +2,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { getApiKey, getAccountEnv } from "../core/config.js";
 import { accountDir } from "../core/paths.js";
 import { claudeLogin, sharedLoginEnv } from "./claude-login.js";
-import type { AgentEvent, Account, RunOptions, ThinkingLevel } from "./types.js";
+import type { AgentEvent, Account, RunOptions, ThinkingLevel, Usage } from "./types.js";
 
 // User extras (e.g. ANTHROPIC_BASE_URL) first; our config dir / API key win.
 const childEnv = () => {
@@ -94,6 +94,23 @@ async function models() {
   }
 }
 
-export const claude: Account = { id: "claude", label: "Claude", run, models, thinkingLevels, systemPrompt: "replace", connectors: true, noTools: true, login: claudeLogin,
+// The plan's windows, as Claude Code's /usage shows them. Same no-prompt start as models().
+// shortcut: the SDK marks this call experimental; if it goes away, usage just stops showing.
+async function usage(): Promise<Usage | null> {
+  const q = query({ prompt: (async function* () { await new Promise(() => {}); })(), options: { env: childEnv() } });
+  try {
+    const u = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
+    const r = u.rate_limits;
+    if (!u.rate_limits_available || !r) return null;
+    const row = (label: string, w?: { utilization: number | null; resets_at: string | null } | null) =>
+      w?.utilization == null ? [] : [{ label, used: w.utilization, resetsAt: w.resets_at ? Date.parse(w.resets_at) : undefined }];
+    const plan = u.subscription_type && `Claude ${u.subscription_type[0].toUpperCase()}${u.subscription_type.slice(1)}`;
+    return { plan: plan || undefined, limits: [...row("5-hour window", r.five_hour), ...row("This week", r.seven_day), ...row("This week, Opus", r.seven_day_opus), ...row("This week, Sonnet", r.seven_day_sonnet)] };
+  } finally {
+    q.close();
+  }
+}
+
+export const claude: Account = { id: "claude", label: "Claude", run, models, usage, thinkingLevels, systemPrompt: "replace", connectors: true, noTools: true, login: claudeLogin,
   auth: { account: "Claude account (Pro / Max)", key: { label: "Anthropic API key", hint: "Starts with sk-ant-. Billed per use, separately from a Claude subscription." } },
   importSources: [{ label: "Claude login", from: ".claude/.credentials.json", to: ".credentials.json", link: true }] };
