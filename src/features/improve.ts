@@ -81,7 +81,7 @@ export const reviewPrompt = (chat: NonNullable<ReturnType<typeof getChat>>) => {
   // shortcut: every body goes in each review; pick the relevant ones once skills grow large.
   const builtin = builtinSkillIds(), skills = loadSkills().filter((k) => !builtin.includes(k.id) && (!agent?.skills || agent.skills.includes(k.id)))
     .map((k) => `<skill id="${k.id}" description="${k.description}">\n${k.body}\n</skill>`).join("\n");
-  const lines = chat.events.map((e) => e.type === "user" ? `USER: ${e.text}` : e.type === "text" ? e.text : e.type === "tool" ? `[tool ${e.name}] ${e.detail ?? ""}` : e.type === "toolError" ? `[that call failed] ${e.detail}` : "").filter(Boolean).join("\n");
+  const lines = chat.events.map((e) => e.type === "user" ? `USER: ${e.text}` : e.type === "text" ? e.text : e.type === "tool" ? `[tool ${e.name}] ${e.detail ?? ""}` : e.type === "toolResult" ? `${e.error ? "[that call failed] " : "[result] "}${e.text.slice(0, 300)}` : "").filter(Boolean).join("\n");
   return `Current memory:\n${loadMemory(ws)}\n\nExisting skills:\n${skills || "(none)"}\n\nThe role's current system prompt (every workspace shares it):\n${cfg.roles.find((r) => r.id === agent?.role)?.systemPrompt ?? "(none)"}\n\n<transcript>\n${lines.slice(-MAX_TRANSCRIPT)}\n</transcript>`;
 };
 

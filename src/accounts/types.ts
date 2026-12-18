@@ -5,10 +5,14 @@
 // Reasoning effort. "" / undefined = provider default. A provider lists the levels it can honor in `thinkingLevels`.
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
+export const RESULT_MAX = 600;
+export const resultText = (v: unknown): string => typeof v === "string" ? v : Array.isArray(v) ? v.map((c) => (c && typeof c === "object" && "text" in c ? String((c as { text: unknown }).text) : "")).join(" ") : v && typeof v === "object" && "content" in v ? resultText((v as { content: unknown }).content) : "";
+export const toolResult = (v: unknown, error?: boolean) => ({ type: "toolResult" as const, text: resultText(v).trim().slice(0, RESULT_MAX), ...(error && { error: true }) });
+
 export type AgentEvent =
   | { type: "text"; text: string }      // streamed assistant text (delta or whole block)
   | { type: "tool"; name: string; detail?: string } // a tool call, shown as a one-line note
-  | { type: "toolError"; detail: string } // a failed tool call: not shown, kept so the chat review can learn from it
+  | { type: "toolResult"; text: string; error?: boolean } // the start of a tool call's output (RESULT_MAX chars), kept so the review and debugging can see what came back
   | { type: "session"; id: string }      // opaque resume token; core persists it and passes it back as RunOptions.session
   | { type: "error"; message: string }
   | { type: "context"; used: number; window: number } // how full the conversation is, after a run

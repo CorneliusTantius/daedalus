@@ -4,6 +4,7 @@ import { accountDir } from "../core/paths.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentEvent, Account, RunOptions } from "./types.js";
+import { toolResult } from "./types.js";
 
 function tool(item: ThreadItem): AgentEvent | undefined {
   switch (item.type) {
@@ -69,6 +70,8 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
       if (ev.type === "thread.started") yield { type: "session", id: ev.thread_id };
       else if (ev.type === "item.completed" && ev.item.type === "agent_message") yield { type: "text", text: ev.item.text };
       else if (ev.type === "item.started") { const t = tool(ev.item); if (t) yield t; }
+      else if (ev.type === "item.completed" && ev.item.type === "command_execution") yield toolResult(ev.item.aggregated_output, !!ev.item.exit_code);
+      else if (ev.type === "item.completed" && ev.item.type === "mcp_tool_call") yield toolResult(ev.item.error?.message ?? ev.item.result?.content, !!ev.item.error);
       else if (ev.type === "item.completed" && ev.item.type === "error") yield { type: "error", message: ev.item.message };
       else if (ev.type === "turn.completed") {
         if (ev.usage?.input_tokens) yield { type: "context", used: ev.usage.input_tokens, window: CONTEXT_WINDOW };

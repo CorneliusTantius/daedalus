@@ -6,7 +6,7 @@ export type ChatEvent =
   | { type: 'user'; text: string }
   | { type: 'text'; text: string }
   | { type: 'tool'; name: string; detail?: string }
-  | { type: 'toolError'; detail: string } // only the server-side review reads these
+  | { type: 'toolResult'; text: string; error?: boolean } // shown inside its tool row
   | { type: 'error'; message: string }
   | { type: 'context'; used: number; window: number }
   | { type: 'compacted' }
@@ -81,7 +81,7 @@ function apply(ev: ChatEvent) {
   events.value = [...events.value, ev];
   if (ev.type === 'user') running.value = true;
   else if (ev.type === 'done' || ev.type === 'error') running.value = false;
-  if (ev.type !== 'text' && ev.type !== 'tool' && ev.type !== 'toolError') refreshChats().catch(() => {});
+  if (ev.type !== 'text' && ev.type !== 'tool' && ev.type !== 'toolResult') refreshChats().catch(() => {});
 }
 
 function stream(id: string) {
@@ -183,6 +183,8 @@ export const loadModels = (id: string) =>
 // every model of every connected account
 export interface ModelRef { ref: string; label: string; account: string; accountLabel: string }
 export const loadAllModels = () => api<ModelRef[]>('/models');
+export const loadActivity = () => api<Record<string, { runs: number; tools: number }>>('/activity');
+export const loadSubs = (id: string) => api<{ id: string; agent: string; tools: number }[]>(`/chats/${id}/subs`);
 // plan limits of one account; null when it has none or is signed out
 export interface Usage { plan?: string; limits: { label: string; used: number; resetsAt?: number; detail?: string }[] }
 export const loadUsage = (id: string) => api<Usage | null>(`/accounts/${id}/usage`);
@@ -220,7 +222,7 @@ export async function saveProviderConfig(id: string, env: Record<string, string>
 }
 
 // Group consecutive text events into one bubble.
-export type Item = { kind: 'user' | 'bot' | 'tool' | 'err' | 'note'; text: string };
+export type Item = { kind: 'user' | 'bot' | 'tool' | 'err' | 'note'; text: string; out?: string; failed?: boolean }; // out: start of a tool's output
 export const items = computed<Item[]>(() => {
   const out: Item[] = [];
   for (const e of events.value) {
@@ -229,6 +231,7 @@ export const items = computed<Item[]>(() => {
       if (l?.kind === 'bot') l.text += e.text; else out.push({ kind: 'bot', text: e.text });
     } else if (e.type === 'user') out.push({ kind: 'user', text: e.text });
     else if (e.type === 'tool') out.push({ kind: 'tool', text: e.name + (e.detail ? ': ' + e.detail : '') });
+    else if (e.type === 'toolResult') { const t = out.findLast((i) => i.kind === 'tool' && i.out === undefined); if (t) { t.out = e.text; t.failed = e.error; } }
     else if (e.type === 'error') out.push({ kind: 'err', text: e.message });
     else if (e.type === 'learned') out.push({ kind: 'note', text: 'Learned ' + e.text });
     else if (e.type === 'compacted') out.push({ kind: 'note', text: 'Earlier messages were summarised to free up context' });

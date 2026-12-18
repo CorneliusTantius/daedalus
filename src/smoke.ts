@@ -172,6 +172,9 @@ assert.ok(slow.every((x) => x.running));
 assert.match(await runSubagent({ agent: "lead", prompt: "x", from: asker }).catch((e) => e.message), /already running/);
 assert.match(await runSubagent({ agent: "lead", prompt: "x", from: slow[0].chat }).catch((e) => e.message), /cannot start subagents/);
 for (const x of slow) { await call(`/api/chats/${x.chat}/stop`, "POST"); await waitSubagent(x.chat); }
+assert.deepEqual(await (await call(`/api/chats/${asker}/subs`)).json(), []); // none still working
+const act = await (await call("/api/activity")).json();
+assert.ok(act["home-lead"]?.runs > 0, JSON.stringify(act)); // every run is counted for its agent
 await call(`/api/chats/${asker}`, "DELETE");
 
 // a role's short description is trimmed and kept
@@ -350,16 +353,17 @@ assert.equal(groupOpen(new Map([["coder", false]]), "coder"), false);
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
 assert.ok((await waitIdle(who)).events.some((e: { text?: string }) => e.text?.includes(`This chat's id is ${who};`)));
-// pi hands connectors to the model (found with tool_search, then called) and stops their processes afterwards
+// pi hands connectors to the model (a Claude model finds them with tool_search; others get them up front) and stops their processes afterwards
 const toolsSeen: string[] = [];
 let toolResults: string[] = [];
 const llm = createServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => {
-  if (req.url!.endsWith("/models")) return void res.end(JSON.stringify({ data: [{ id: "m" }] }));
+  if (req.url!.endsWith("/models")) return void res.end(JSON.stringify({ data: [{ id: "m" }, { id: "claude-m" }] }));
   const j = JSON.parse(b);
   toolsSeen.push((j.tools ?? []).map((t: any) => t.function.name).join(","));
   toolResults = j.messages.filter((m: any) => m.role === "tool").map((m: any) => JSON.stringify(m.content));
   const tool = (name: string, args: object) => ({ tool_calls: [{ index: 0, id: "c" + toolsSeen.length, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
-  const delta = toolResults.length === 0 ? tool("tool_search", { query: "ping" }) : toolResults.length === 1 ? tool("mcp__fake_svc__ping", {}) : { content: "done" };
+  const names = (j.tools ?? []).map((t: any) => t.function.name), pinged = toolResults.some((r) => r.includes("PONG"));
+  const delta = pinged || !names.length ? { content: "done" } : names.includes("mcp__fake_svc__ping") ? tool("mcp__fake_svc__ping", {}) : tool("tool_search", { query: "ping" });
   res.writeHead(200, { "content-type": "text/event-stream" });
   for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: "tool_calls" in delta ? "tool_calls" : "stop" }])
     res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`);
@@ -369,9 +373,15 @@ await new Promise((r) => llm.once("listening", r));
 setAccountConfig("api", { endpoints: [{ name: "fk", baseUrl: `http://127.0.0.1:${(llm.address() as { port: number }).port}/v1`, apiKey: "k", api: "openai-completions" }] });
 const mark = join(DATA, "mcp-exit");
 const fakeConnector = { id: "fake-svc", name: "f", enabled: true, type: "stdio" as const, command: process.execPath, args: [fileURLToPath(new URL("./smoke-mcp.mjs", import.meta.url))], env: { MARK: mark }, url: "", headers: {} };
-for await (const ev of pi.run({ chatId: "p", prompt: "ping it", cwd: DATA, model: "fk/m", systemPrompt: "x", signal: new AbortController().signal, connectors: [fakeConnector] })) assert.notEqual(ev.type, "error");
+const piEvents: string[] = [];
+for await (const ev of pi.run({ chatId: "p", prompt: "ping it", cwd: DATA, model: "fk/claude-m", systemPrompt: "x", signal: new AbortController().signal, connectors: [fakeConnector] })) { assert.notEqual(ev.type, "error"); if (ev.type === "toolResult") piEvents.push(ev.text); }
 assert.deepEqual(toolsSeen.slice(0, 2), ["bash,tool_search", "bash,tool_search,mcp__fake_svc__ping"]);
 assert.ok(toolResults[1].includes("PONG-42"));
+assert.ok(piEvents.some((t) => t.includes("PONG-42"))); // tool output reaches the chat, shortened
+toolsSeen.length = 0;
+for await (const ev of pi.run({ chatId: "p2", prompt: "ping it", cwd: DATA, model: "fk/m", systemPrompt: "x", signal: new AbortController().signal, connectors: [fakeConnector] })) assert.notEqual(ev.type, "error");
+assert.equal(toolsSeen[0], "bash,mcp__fake_svc__ping"); // not a Claude model: declared up front, no tool_search
+assert.ok(toolResults[0].includes("PONG-42"));
 for (let i = 0; i < 100 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 20));
 assert.ok(existsSync(mark));
 // chat review reads an untrusted transcript, so with noTools nothing is offered, connectors included

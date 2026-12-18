@@ -36,7 +36,7 @@ export const runSubagent = async (b: { agent?: unknown; prompt?: unknown; from?:
   if (!getChat(from)) throw new Error('"from" must be your chat id ($DAEDALUS_CHAT)');
   if (isSub(from)) throw new Error("a subagent cannot start subagents: do the work yourself");
   if (listSubs().filter((s) => s.running).length >= MAX) throw new Error(`${MAX} subagents are already running: wait for them first`);
-  const id = newAgentChat(pick(b.agent, from), undefined, true);
+  const id = newAgentChat(pick(b.agent, from), undefined, from);
   const err = sendMessage(id, prompt);
   if (err) { deleteChat(id); throw new Error(`could not start: ${err}`); }
   return wait(id, ms);

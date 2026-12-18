@@ -3,7 +3,7 @@ import { Icon } from '../icons';
 import { KV } from '../kv';
 import { Sec, Select } from '../ui';
 import {
-  settings, setApiKey, reloadAccounts, importLogin, startLogin, submitLoginCode, cancelLogin, logoutAccount, loadCatalog, setSubKey, probeEndpoint, loadUsage,
+  settings, setApiKey, reloadAccounts, importLogin, startLogin, submitLoginCode, cancelLogin, logoutAccount, loadCatalog, setSubKey, probeEndpoint, loadUsage, loadActivity,
   type CatalogEntry, type EndpointBody, type Account, type Usage,
 } from '../state';
 import { toastError } from '../toast';
@@ -138,6 +138,8 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
   const [code, setCode] = useState('');
   const [ok, setOk] = useState(false);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [act, setAct] = useState<Record<string, { runs: number; tools: number }>>({});
+  useEffect(() => { loadActivity().then(setAct, () => {}); }, [p.id]);
   const loggedIn = !!p.login?.loggedIn;
   const { account, key: keyInfo } = p.auth;
   const signedIn = p.login ? loggedIn : p.import.imported; // an imported file can hold a dead login: the account's own check wins
@@ -227,7 +229,10 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
 
       <Sec title="Agents using this account">
         {users.length
-          ? <ul class="uses">{users.map((a) => <li><span class="t">{a.name}</span><span class="hint">{a.model || 'default model'}</span></li>)}</ul>
+          ? <ul class="uses">{users.map((a) => {
+            const ws = settings.value.workspaces.find((w) => w.id === a.workspace)?.name ?? a.workspace, w = act[a.id];
+            return <li><span class="t">{a.name} · {ws}</span><span class="hint">{w ? `${w.runs} run${w.runs === 1 ? '' : 's'} · ${w.tools} tool calls this week` : 'idle this week'} · {a.model.split(':').slice(1).join(':') || 'default model'}</span></li>;
+          })}</ul>
           : <p class="hint">None yet.</p>}
       </Sec>
     </div>

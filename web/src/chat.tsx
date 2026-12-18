@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, type Item } from './state';
+import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, loadSubs, type Item } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -67,6 +67,19 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
       </div>}
     </div>
   );
+}
+
+// Subagents this chat started that are still working, polled while the chat runs.
+function Subs({ id }: { id: string }) {
+  const [subs, setSubs] = useState<{ id: string; agent: string; tools: number }[]>([]);
+  useEffect(() => {
+    let live = true;
+    const tick = () => loadSubs(id).then((s) => live && setSubs(s), () => {});
+    tick(); const t = setInterval(tick, 2000);
+    return () => { live = false; clearInterval(t); };
+  }, [id]);
+  if (!subs.length) return null;
+  return <ul class="subs" aria-label="Subagents working">{subs.map((s) => <li><span class="dot" aria-hidden="true" /><b>{s.agent}</b><span>working · {s.tools} tool {s.tools === 1 ? 'call' : 'calls'}</span></li>)}</ul>;
 }
 
 // What shows in a chat with no messages yet: a mission-control home (what runs, where you left off).
@@ -155,15 +168,17 @@ function Log() {
                 if (i.kind === 'bot') return <div class="step md" dangerouslySetInnerHTML={{ __html: md(i.text) }} />;
                 const k = i.text.indexOf(': '), name = k < 0 ? i.text : i.text.slice(0, k), cmd = k < 0 ? '' : i.text.slice(k + 2);
                 return (
-                  <details class="tool">
+                  <details class={i.failed ? 'tool failed' : 'tool'}>
                     <summary><b>{name}</b><span class="cmd">{cmd.split('\n')[0]}</span></summary>
                     <pre>{cmd}</pre>
+                    {!!i.out && <pre class="out">{i.out}</pre>}
                   </details>
                 );
               })}
             </details>
           );
         })}</Fragment>
+        {running.value && !!chatMeta.value.id && <Subs id={chatMeta.value.id} />}
         {running.value && list[list.length - 1]?.kind !== 'bot' && <div class="typing" role="status" aria-label="Working"><i /><i /><i /></div>}
       </div>
       {away && <button class="down" type="button" aria-label="Scroll to latest" title="Latest" onClick={() => { const el = ref.current!; stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); }}><Icon n="chevron" /></button>}

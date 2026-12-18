@@ -13,7 +13,7 @@ import { getAccount } from "../accounts/registry.js";
 import type { AgentEvent, Account } from "../accounts/types.js";
 
 // model: a model reference ("<account>:<model id>")
-export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number; sub?: true }; // sub: a one-off subagent run, kept out of the list and deleted once it answers
+export type Meta = { type: "meta"; id: string; model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; createdAt: number; sub?: true; parent?: string }; // sub: a one-off subagent run (for parent), kept out of the list and deleted once it answers
 export type ChatEvent = Exclude<AgentEvent, { type: "session" }> | { type: "user"; text: string } | { type: "learned"; text: string }; // learned: what auto-improve saved from this chat
 type Listener = (index: number, ev: ChatEvent) => void;
 
@@ -48,8 +48,8 @@ const load = (id: string): Chat | undefined => {
   return chat;
 };
 
-export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; sub?: true }) => {
-  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now(), ...(o.sub && { sub: o.sub }) };
+export const createChat = (o: { model: string; thinking?: string; systemPrompt?: string; agent: { id: string; name: string }; cwd: string; parent?: string }) => {
+  const meta: Meta = { type: "meta", id: randomUUID(), model: o.model, thinking: o.thinking, systemPrompt: o.systemPrompt, agent: o.agent, cwd: o.cwd || homedir(), createdAt: Date.now(), ...(o.parent && { sub: true as const, parent: o.parent }) };
   writeFileSync(fileOf(meta.id), JSON.stringify(meta) + "\n");
   cache.set(meta.id, { meta, events: [], updatedAt: meta.createdAt, subs: new Set() });
   return meta.id;
@@ -62,12 +62,12 @@ export const agentCwd = (agentId?: string) => {
 };
 
 /** A fresh chat set up from an agent (a role in a workspace). Throws Error with a user-facing message. */
-export const newAgentChat = (agentId?: string, cwd?: string, sub?: true) => {
+export const newAgentChat = (agentId?: string, cwd?: string, parent?: string) => {
   const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent(cfg)));
   if (!agent) throw new Error("unknown agent");
   if (!resolve(splitRef(agent.model).account)) throw new Error(`workspace "${agent.workspace}" has no model picked, or its account is gone`);
   const { model, thinking, systemPrompt } = agent;
-  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd), sub });
+  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, cwd: cwd ?? expandPath(agent.cwd), parent });
 };
 
 const titleOf = (c: Chat) => {
@@ -83,7 +83,7 @@ const agentOf = (m: Meta, agents = loadConfig().agents) => {
 };
 
 export const isSub = (id: string) => !!load(id)?.meta.sub;
-export const listSubs = () => readdirSync(dir()).flatMap((f) => { const c = f.endsWith(".jsonl") && validId(f.slice(0, -6)) ? load(f.slice(0, -6)) : undefined; return c?.meta.sub ? [{ id: c.meta.id, running: !!c.run }] : []; });
+export const listSubs = () => readdirSync(dir()).flatMap((f) => { const c = f.endsWith(".jsonl") && validId(f.slice(0, -6)) ? load(f.slice(0, -6)) : undefined; return c?.meta.sub ? [{ id: c.meta.id, running: !!c.run, parent: c.meta.parent, agent: agentOf(c.meta).name, tools: c.events.filter((e) => e.type === "tool").length }] : []; });
 
 export const listChats = () => {
   const { agents } = loadConfig();

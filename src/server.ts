@@ -13,7 +13,8 @@ import { detectImport, runImport } from "./accounts/importer.js";
 import { accounts as registry } from "./accounts/registry.js";
 import type { Usage } from "./accounts/types.js";
 import { runSubagent, waitSubagent } from "./features/subagent.js";
-import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { activity, noteActivity } from "./features/activity.js";
+import { listSubs, renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -92,6 +93,9 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const b = await readBody(req);
     try { return json(res, 200, await runSubagent(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
+  if (p === "/api/activity" && m === "GET") return json(res, 200, activity(7));
+  const ss = /^\/api\/chats\/([^/]+)\/subs$/.exec(p); // subagents this chat started that are still working
+  if (ss && m === "GET") return json(res, 200, listSubs().filter((x) => x.parent === ss[1] && x.running).map(({ id, agent, tools }) => ({ id, agent, tools })));
   const sa = /^\/api\/subagent\/([^/]+)$/.exec(p);
   if (sa && m === "GET") { const r = validId(sa[1]) && await waitSubagent(sa[1]); if (!r) throw new HttpError(404, "not found"); return json(res, 200, r); }
   if (m === "GET" && p === "/api/models") { // every model of every connected account, as model references
@@ -306,7 +310,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   }
 };
 
-onRunDone((id) => { void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
+onRunDone((id) => { try { noteActivity(id); } catch (e) { console.error("activity:", e); } void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();

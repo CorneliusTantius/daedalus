@@ -126,3 +126,10 @@ main.chat:has(.pager) .chead{padding-right:calc(var(--pad) + 7rem)}
   .user{max-width:90%}
   .composer{padding-bottom:.9rem}
 }
+/* a tool's output, under its command; a failed call is marked on its name */
+.tool pre.out{color:var(--fg2);border-top:1px dashed var(--line);max-height:12rem;overflow:auto}
+.tool.failed>summary b{color:var(--err)}
+/* subagents at work, under the last message while the chat runs */
+.subs{list-style:none;margin:.2rem 0;padding:0;display:flex;flex-direction:column;gap:.3rem;font:500 .7rem/1.5 var(--mono);color:var(--mute)}
+.subs li{display:flex;align-items:center;gap:.5rem}
+.subs b{color:var(--fg2);font-weight:600}

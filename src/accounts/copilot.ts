@@ -2,6 +2,7 @@ import { CopilotClient, approveAll, type CopilotSession } from "@github/copilot-
 import { getApiKey, getAccountEnv } from "../core/config.js";
 import { accountDir } from "../core/paths.js";
 import type { AgentEvent, Account, LoginHandler, RunOptions, Usage } from "./types.js";
+import { toolResult } from "./types.js";
 
 // One lazily-started client shared by all chats. A token change needs a restart (shortcut).
 let clientP: Promise<CopilotClient> | undefined;
@@ -45,7 +46,8 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         const a = (ev.data.arguments ?? {}) as Record<string, unknown>;
         const d = a.command ?? a.path ?? a.file_path ?? a.pattern ?? a.url ?? a.description ?? a.intent;
         push({ type: "tool", name: ev.data.toolName, detail: typeof d === "string" ? d : undefined });
-      } else if (ev.type === "session.usage_info") push({ type: "context", used: ev.data.currentTokens, window: ev.data.tokenLimit });
+      } else if (ev.type === "tool.execution_complete") push(toolResult(ev.data.result?.content ?? ev.data.error?.message, !ev.data.success));
+      else if (ev.type === "session.usage_info") push({ type: "context", used: ev.data.currentTokens, window: ev.data.tokenLimit });
       else if (ev.type === "session.compaction_complete" && !ev.data.error) push({ type: "compacted" });
       else if (ev.type === "session.error") push({ type: "error", message: ev.data.message });
       else if (ev.type === "session.idle") push({ type: "done" });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getApiKey, getAccountConfig, getAccountEnv, type Connector, type Endpoint } from "../core/config.js";
 import { accountDir } from "../core/paths.js";
 import type { AgentEvent, Account, CatalogEntry, EndpointProbe, RunOptions } from "./types.js";
+import { toolResult } from "./types.js";
 
 // "API keys": provider keys and custom endpoints (LiteLLM, OpenRouter, ...), run through the pi SDK.
 const ID = "api";
@@ -62,11 +63,14 @@ async function setup() {
 }
 
 // Only Daedalus's connectors, never pi's mcp.json. Deferred: a tool is declared once tool_search finds it, so a big server costs little.
-const connectorExtensions = (list: Connector[]) => !list.length ? [] : [createToolSearchExtension(), createMcpExtension({
+// Direct: every tool declared up front. Some models (GPT through LiteLLM) never get tools tool_search loads mid-run, so only Claude models defer.
+const connectorExtensions = (list: Connector[], exposure: "deferred" | "direct") => !list.length ? [] : [...(exposure === "deferred" ? [createToolSearchExtension()] : []), createMcpExtension({
   loadConfig: () => ({ errors: [], autoEnableCodemode: false, servers: list.map((c) => ({ name: c.id, source: "daedalus", scope: "extension" as const,
-    config: { exposure: "deferred" as const, ...(c.type === "http" ? { url: c.url, headers: c.headers } : { command: c.command, args: c.args, env: c.env }) } })) }),
+    config: { exposure, ...(c.type === "http" ? { url: c.url, headers: c.headers } : { command: c.command, args: c.args, env: c.env }) } })) }),
   openUrl: () => {}, // signing in happens on the Connectors page, never a browser on the server
 })];
+
+const defers = (m?: { provider: string; id: string }) => !m || /claude|anthropic/i.test(`${m.provider}/${m.id}`);
 
 async function getSession(o: RunOptions): Promise<AgentSession> {
   const { modelRuntime, errors } = await setup();
@@ -86,7 +90,7 @@ async function getSession(o: RunOptions): Promise<AgentSession> {
   const connectors = o.noTools ? [] : o.connectors ?? [];
   // Replace pi's default prompt; no AGENTS.md/CLAUDE.md, skills, extensions or templates. " " because "" would fall back to pi's default.
   const resourceLoader = new DefaultResourceLoader({ cwd: o.cwd, agentDir, systemPrompt: o.systemPrompt || " ", appendSystemPrompt: [],
-    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, extensionFactories: connectorExtensions(connectors) });
+    noContextFiles: true, noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, extensionFactories: connectorExtensions(connectors, defers(model) ? "deferred" : "direct") });
   await resourceLoader.reload();
   const { session } = await createAgentSession({ cwd: o.cwd, agentDir, modelRuntime, sessionManager, resourceLoader,
     tools: o.noTools ? [] : connectors.length ? ["bash", "tool_search", "mcp__*"] : ["bash"], // [] is no tool at all
@@ -144,6 +148,7 @@ export const pi: Account = {
         else if (e.type === "compaction_end" && e.result && !e.aborted) push({ type: "compacted" }); // pi compacts by itself as the window fills
         else if (e.type === "tool_execution_start")
           push({ type: "tool", name: e.toolName, detail: JSON.stringify(e.args)?.slice(0, 200) });
+        else if (e.type === "tool_execution_end") push(toolResult(e.result, e.isError));
       });
       let finished = false;
       s.prompt(o.prompt)

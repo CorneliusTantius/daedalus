@@ -3,6 +3,7 @@ import { getApiKey, getAccountEnv } from "../core/config.js";
 import { accountDir } from "../core/paths.js";
 import { claudeLogin, sharedLoginEnv } from "./claude-login.js";
 import type { AgentEvent, Account, RunOptions, ThinkingLevel, Usage } from "./types.js";
+import { toolResult } from "./types.js";
 
 // User extras (e.g. ANTHROPIC_BASE_URL) first; our config dir / API key win.
 const childEnv = () => {
@@ -63,9 +64,7 @@ async function* run(opts: RunOptions): AsyncGenerator<AgentEvent> {
         }
       } else if (msg.type === "user" && Array.isArray(msg.message.content)) {
         for (const b of msg.message.content) {
-          if (b.type !== "tool_result" || !b.is_error) continue;
-          const text = typeof b.content === "string" ? b.content : (b.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join(" ");
-          yield { type: "toolError", detail: text.slice(0, 400) };
+          if (b.type === "tool_result") yield toolResult(b.content, b.is_error);
         }
       } else if (msg.type === "result") {
         if (used) yield { type: "context", used, window: CONTEXT_WINDOW };
