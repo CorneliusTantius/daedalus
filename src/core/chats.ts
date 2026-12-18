@@ -105,6 +105,9 @@ const push = (c: Chat, ev: ChatEvent) => {
 // what the web chat can draw beyond Markdown
 const CHAT_UI = "The chat draws ```mermaid blocks as diagrams. When you ask the user to pick between a few answers, end the reply with a ```choices block, one short answer per line (at most 6): each becomes a button that sends that line back to you.";
 
+// Every piece of work leaves a card behind, for audit: the board is the record of what was asked and done.
+const TASK_RULE = "Every piece of work you are asked to do gets a card on the task board first, so there is a record of it (the task-board skill says how). Create the card before starting, with \"from\" set as that skill shows, and assign it by role: another role, or your own role id if you would do it yourself (for example \"lead\"); the card's agent then does the work. Answer questions and small talk directly, without a card. If you are already working from a card, that card is the record: do not make another for the same work.";
+
 // not every account can put $DAEDALUS_CHAT in the agent's shell, so the prompt says it too
 const chatRef = (id: string) => `This chat's id is ${id}; use it wherever $DAEDALUS_CHAT is asked for.`;
 
@@ -143,7 +146,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     try {
       for (let attempt = 0; ; attempt++) {
         let got = false, retry = false;
-        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, TASK_RULE, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
           idle.refresh();
           if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again
