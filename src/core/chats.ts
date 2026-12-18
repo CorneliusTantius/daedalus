@@ -213,7 +213,7 @@ export const deleteChat = (id: string): "notfound" | "busy" | undefined => {
 export const resumeInterrupted = () => {
   const day = Date.now() - 24 * 3600_000;
   for (const f of readdirSync(dir())) {
-    const id = f.slice(0, -6), c = f.endsWith(".jsonl") && validId(id) ? load(id) : undefined, last = c?.events.at(-1);
+    const id = f.slice(0, -6), c = f.endsWith(".jsonl") && validId(id) ? load(id) : undefined, last = c?.events.findLast((e) => e.type !== "learned"); // a "learned" note lands after the run ended
     if (c?.meta.sub && !c.run) { deleteChat(id); continue; } // nobody waits for a cut-off subagent any more
     if (c && !c.run && last && last.type !== "done" && last.type !== "error" && c.updatedAt > day) sendMessage(id, "The server restarted mid-run, continue where you left off.");
   }

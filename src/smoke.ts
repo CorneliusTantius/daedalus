@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATA, ACCOUNTS, accountDir } from "./core/paths.js";
 
-import { setAccountResolver } from "./core/chats.js";
+import { noteLearned, resumeInterrupted, setAccountResolver } from "./core/chats.js";
 import { cleanTitle } from "./features/title.js";
 import { handler } from "./server.js";
 import { isDue, type Routine } from "./features/routines.js";
@@ -349,6 +349,17 @@ assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: f
 // sidebar groups: only the default agent's starts open; a toggle by hand wins, even if the default changes
 assert.equal(groupOpen(new Map(), "coder"), true);
 assert.equal(groupOpen(new Map([["coder", false]]), "coder"), false);
+// a chat that ended, then got a "learned" note, is not resumed after a restart
+{
+  const { id: fin } = await (await call("/api/chats", "POST", {})).json();
+  await call(`/api/chats/${fin}/messages`, "POST", { prompt: "done" });
+  await waitIdle(fin);
+  noteLearned(fin, "memory: x");
+  const before = (await (await call(`/api/chats/${fin}`)).json()).events.length;
+  resumeInterrupted();
+  assert.equal((await waitIdle(fin)).events.length, before);
+  await call(`/api/chats/${fin}`, "DELETE");
+}
 // every account's agent is told its chat id, so its subagent calls can name it
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
