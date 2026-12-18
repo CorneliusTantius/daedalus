@@ -1,6 +1,6 @@
 # Daedalus
 
-A personal agent server with a web chat UI. You talk to one lead agent per workspace (a project folder with its own model, connectors, skills and memory); it hands work to coder and reviewer agents on a task board. Accounts: a Claude or ChatGPT plan, GitHub Copilot, or API keys and your own endpoints (LiteLLM, OpenRouter, ...). Also routines (scheduled runs).
+A personal agent server with a web chat UI. You talk to one lead agent per workspace (a project folder with its own model, connectors, skills and memory); it can fire one-off subagents (another role, such as a researcher) for side work and get their answer back. Accounts: a Claude or ChatGPT plan, GitHub Copilot, or API keys and your own endpoints (LiteLLM, OpenRouter, ...). Also routines (scheduled runs).
 
 ## Start
 
@@ -20,7 +20,7 @@ Everything lives in `~/.daedalus`:
 - `config.json`: settings, including `port`, `host` and API keys
 - `daedalus.log`, `daedalus.pid`: server log and process id
 - `accounts/<id>/`: each model account's own logins, sessions and settings
-- `data/`: chats, tasks, routines, memory, skills, OAuth tokens, task worktrees
+- `data/`: chats, routines, memory, skills, OAuth tokens
 
 ## Source layout
 
@@ -29,6 +29,6 @@ Everything lives in `~/.daedalus`:
 - `src/smoke.ts`: smoke test (`npx tsx src/smoke.ts`; it makes its own temp HOME, so real data is untouched)
 - `src/core/`: chats, config, data paths
 - `src/accounts/`: one adapter per model account (Claude, ChatGPT, Copilot, API keys); the contract is `types.ts`, the list is `registry.ts`
-- `src/features/`: memory, OAuth, routines, skills, tasks, worktrees
+- `src/features/`: memory, OAuth, routines, skills, subagents
 
 The web UI is in `web/`, with its screens in `web/src/pages/`.

@@ -15,7 +15,7 @@ export interface AccountConfig { apiKey?: string; env?: Record<string, string>; 
 // A model reference: "<account>:<model id>", e.g. "claude:claude-sonnet-5-5". An empty model id is the account's default model.
 export const splitRef = (ref: string) => { const i = ref.indexOf(":"); return i < 0 ? { account: "", model: ref } : { account: ref.slice(0, i), model: ref.slice(i + 1) }; };
 // A workspace is where work happens: a folder, the model used there, which connectors and skills are allowed,
-// and its own memory (data/memory/<id>.md). A role is who does the work (lead, coder, reviewer): its prompt, shared by every workspace.
+// and its own memory (data/memory/<id>.md). A role is who does the work (lead, researcher, ...): its prompt, shared by every workspace.
 // An agent is a role in a workspace, worked out when the config is loaded (id "<workspace>-<role>"); it is never stored.
 // path: "~" = home, else a directory. model: a model reference. thinking "" = the model's default.
 // overrides[role] = the model/thinking that role uses in this workspace instead (empty = the workspace's; a model of another account starts from that account's defaults).
