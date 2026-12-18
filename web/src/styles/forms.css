@@ -20,7 +20,7 @@ dialog.settings>form>.row{padding:.8rem 1.5rem;background:color-mix(in srgb,var(
 dialog.settings{width:min(64rem,96vw);height:min(44rem,88vh);max-width:none;padding:0;overflow:hidden}
 dialog.settings[open]{display:flex;flex-direction:column}
 
-:is(dialog,.page){
+:is(dialog,.page,.cfootnote){
   .sbody{flex:1;min-height:0;display:flex}
   .tabs{flex:none;display:flex;flex-direction:column;gap:.15rem;width:13.5rem;min-height:0;overflow-y:auto;padding:.75rem;border-right:1px solid var(--line)}
   .tabs.lister{width:18.5rem;gap:.6rem;padding:.4rem .85rem 1rem 1.4rem;border-right:0}
