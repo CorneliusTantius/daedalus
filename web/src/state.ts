@@ -17,7 +17,7 @@ export interface ChatInfo { id: string; title: string; updatedAt: number; runnin
 // A role (lead, researcher...) is who does the work: its model, thinking and prompt. A chat picks its role and workspace when it starts.
 export interface Workspace { id: string; name: string; path: string }
 // model: a model reference, "<account>:<model id>" (empty model id = the account's default)
-export interface Role { id: string; name: string; description: string; systemPrompt: string; model: string; thinking: string }
+export interface Role { id: string; name: string; description: string; systemPrompt: string }
 export type Agent = Role;
 export interface Settings { roles: Role[]; workspaces: Workspace[]; defaultWorkspace: string; defaultAgent: string; agents: Agent[] }
 
@@ -41,7 +41,7 @@ export interface Skill { id: string; description: string; body: string; enabled:
 export const skills = signal<Skill[]>([]);
 export const memory = signal('');
 export type Schedule = { kind: 'interval'; minutes: number } | { kind: 'daily'; time: string; days: number[] };
-export interface Routine { id: string; name: string; agent: string; workspace: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
+export interface Routine { id: string; name: string; agent: string; workspace: string; model: string; thinking: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
 export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
@@ -155,6 +155,16 @@ export async function init() {
   }
 }
 
+
+// The chat's model and thinking; the next message uses them.
+export async function setChatRun(model: string, thinking: string) {
+  const id = chatId.value;
+  if (!id) return;
+  try {
+    await api(`/chats/${id}`, 'PATCH', { model, thinking });
+    chatMeta.value = { ...chatMeta.value, model, thinking };
+  } catch (e) { toastError(e); }
+}
 
 export async function send(prompt: string) {
   const id = chatId.value;

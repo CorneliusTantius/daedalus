@@ -1,58 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
-import { Field, ListPage, Sec, Select, Switch } from '../ui';
-import { accountOf, accounts, loadAllModels, saveSettings, settings, type ModelRef, type Role, type Workspace } from '../state';
+import { Field, ListPage, Sec, Switch } from '../ui';
+import { saveSettings, settings, type Role, type Workspace } from '../state';
 import { toastError } from '../toast';
 import { askConfirm } from '../confirm';
 
-const CUSTOM = '\u0000custom';
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
 const rnd = () => Math.random().toString(36).slice(2, 6);
 // readable id from a name; the random suffix keeps it unique
 const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '') || 'item';
-
-// One list of every model from every connected account; the account behind a model is never asked for.
-// value is a model reference ("<account>:<model id>"); a model no account lists (e.g. on a LiteLLM endpoint) is typed in under Custom.
-let shared: Promise<ModelRef[]> | undefined;
-function ModelPick({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
-  const [models, setModels] = useState<ModelRef[] | null>(null);
-  const [merr, setMerr] = useState('');
-  const [custom, setCustom] = useState(false);
-  const fetchModels = (fresh = false) => {
-    if (fresh || !shared) shared = loadAllModels();
-    setModels(null); setMerr('');
-    shared.then((list) => { setModels(list); if (value && !list.some((m) => m.ref === value) && !value.endsWith(':')) setCustom(true); })
-      .catch((e) => { shared = undefined; setModels([]); setMerr(e.message); setCustom(!!value); });
-  };
-  useEffect(() => fetchModels(), []);
-  const loading = !models;
-  const ready = accounts.value.filter((a) => a.hasKey || a.subKeys || a.login?.loggedIn || a.import.imported || a.endpoints?.length);
-  const acc = value.includes(':') ? value.slice(0, value.indexOf(':')) : ready[0]?.id ?? accounts.value[0]?.id ?? '';
-  return (
-    <>
-      <label for={id}>{label}</label>
-      <div class="inline">
-        <Select id={id} disabled={loading} value={custom ? CUSTOM : value}
-          onChange={(v) => { setCustom(v === CUSTOM); onChange(v === CUSTOM ? acc + ':' : v); }}
-          options={[
-            ...(loading ? [{ value: value, label: 'Loading…' }] : []),
-            ...ready.map((a) => ({ value: a.id + ':', label: `${a.label} · default` })),
-            ...(models ?? []).filter((m) => ready.some((a) => a.id === m.account)).map((m) => ({ value: m.ref, label: `${m.label} · ${m.accountLabel}` })),
-            { value: CUSTOM, label: 'Custom…' },
-          ]} />
-        <button class="btn" type="button" aria-label="Refresh models" disabled={loading} onClick={() => fetchModels(true)}><Icon n="refresh" /></button>
-      </div>
-      {custom && (
-        <div class="inline" style="margin-top:.5rem">
-          <Select aria-label="Account" value={acc} onChange={(a) => onChange(a + ':' + value.slice(value.indexOf(':') + 1))}
-            options={accounts.value.map((a) => ({ value: a.id, label: a.label }))} />
-          <input aria-label="Model id" value={value.slice(value.indexOf(':') + 1)} autocomplete="off" placeholder="model id" onInput={(e) => onChange(acc + ':' + e.currentTarget.value)} />
-        </div>
-      )}
-      {merr && <div class="note err">{merr}</div>}
-    </>
-  );
-}
 
 export function AgentsPage() {
   const [s, setS] = useState(settings.value);
@@ -64,14 +20,12 @@ export function AgentsPage() {
   const cr = s.roles.find((r) => 'r:' + r.id === sel);
   const setW = (w: Workspace) => setS({ ...s, workspaces: s.workspaces.map((x) => (x.id === w.id ? w : x)) });
   const setR = (r: Role) => setS({ ...s, roles: s.roles.map((x) => (x.id === r.id ? r : x)) });
-  const levels = cr && accountOf(cr.model)?.thinkingLevels || [];
   const addW = () => {
     const w: Workspace = { id: 'tmp-' + rnd(), name: 'New workspace', path: '~' };
     setS({ ...s, workspaces: [...s.workspaces, w] }); setSel('w:' + w.id);
   };
   const addR = () => {
-    const lead = s.roles.find((x) => x.id === 'lead');
-    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '', model: lead?.model ?? '', thinking: '' };
+    const r: Role = { id: 'tmp-' + rnd(), name: 'New role', description: '', systemPrompt: '' };
     setS({ ...s, roles: [...s.roles, r] }); setSel('r:' + r.id);
   };
   const delW = async () => {
@@ -94,7 +48,7 @@ export function AgentsPage() {
       const fix = <T extends { id: string; name: string }>(list: T[], old: { id: string }[]) =>
         list.map((x) => { const name = x.name.trim() || x.id; return { ...x, name, id: old.some((o) => o.id === x.id) ? x.id : slug(name) + '-' + rnd() }; });
       const workspaces = fix(s.workspaces, base.workspaces).map((w) => ({ ...w, path: w.path.trim() || '~' }));
-      const roles = fix(s.roles, base.roles).map((r) => ({ ...r, model: r.model.trim() }));
+      const roles = fix(s.roles, base.roles);
       const idOf = Object.fromEntries([...s.workspaces.map((w, i) => ['w:' + w.id, 'w:' + workspaces[i].id]), ...s.roles.map((r, i) => ['r:' + r.id, 'r:' + roles[i].id])]);
       const wi = s.workspaces.findIndex((w) => w.id === s.defaultWorkspace);
       await saveSettings({ roles, workspaces, defaultWorkspace: wi < 0 ? s.defaultWorkspace : workspaces[wi].id });
@@ -144,20 +98,6 @@ export function AgentsPage() {
           <Field id="rdesc" label="Description">
             <input id="rdesc" value={cr.description} autocomplete="off" maxLength={100} placeholder="what it does, in a few words" onInput={(e) => setR({ ...cr, description: e.currentTarget.value })} />
           </Field>
-        </Sec>
-
-        <Sec title="Model">
-          <div class="cols run">
-            <div>
-              <ModelPick key={cr.id + ':model'} id="rmodel" label="Model" value={cr.model} onChange={(model) => setR({ ...cr, model, ...(accountOf(model) !== accountOf(cr.model) ? { thinking: '' } : {}) })} />
-            </div>
-            <div>
-              <label for="rthink">Thinking level</label>
-              <Select id="rthink" disabled={!levels.length} value={cr.thinking} onChange={(thinking) => setR({ ...cr, thinking })}
-                options={[{ value: '', label: 'Default' }, ...levels.map((l) => ({ value: l, label: l }))]} />
-              {!levels.length && <div class="hint">No thinking control for this model</div>}
-            </div>
-          </div>
         </Sec>
 
         <Sec title="System prompt">

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import { routines, saveRoutines, runRoutine, settings, openChat, go, type Routine } from '../state';
+import { routines, saveRoutines, runRoutine, settings, openChat, go, accountOf, type Routine } from '../state';
+import { ModelPick } from '../model';
 import { askConfirm } from '../confirm';
 import { Field, ListPage, Sec, Select, Switch } from '../ui';
 import { toastError } from '../toast';
@@ -8,7 +9,7 @@ import { agentLabel } from '../label';
 // Server-owned run history is not editable; compare and save only the fields the form controls.
 type Row = Routine & { key: string; isNew: boolean };
 const toRow = (r: Routine): Row => ({ ...r, key: r.id, isNew: false });
-const strip = (r: Row) => ({ id: r.id.trim(), name: r.name.trim(), agent: r.agent, workspace: r.workspace, prompt: r.prompt.trim(), schedule: r.schedule, enabled: r.enabled });
+const strip = (r: Row) => ({ id: r.id.trim(), name: r.name.trim(), agent: r.agent, workspace: r.workspace, model: r.model, thinking: r.thinking, prompt: r.prompt.trim(), schedule: r.schedule, enabled: r.enabled });
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const when = (r: Routine) => r.schedule.kind === 'interval'
@@ -24,7 +25,7 @@ export function RoutinesPage() {
   const cur = rows.find((r) => r.key === sel);
   const set = (patch: Partial<Row>) => setRows(rows.map((r) => (r.key === sel ? { ...r, ...patch } : r)));
   const add = () => {
-    const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: '', agent: settings.value.defaultAgent || agents[0]?.id || '', workspace: settings.value.defaultWorkspace || settings.value.workspaces[0]?.id || '', prompt: '', schedule: { kind: 'daily', time: '09:00', days: [] }, enabled: true, isNew: true };
+    const r: Row = { key: 'new-' + Math.random().toString(36).slice(2, 7), id: '', name: '', agent: settings.value.defaultAgent || agents[0]?.id || '', workspace: settings.value.defaultWorkspace || settings.value.workspaces[0]?.id || '', model: '', thinking: '', prompt: '', schedule: { kind: 'daily', time: '09:00', days: [] }, enabled: true, isNew: true };
     setRows([...rows, r]); setSel(r.key);
   };
   const del = async () => {
@@ -78,6 +79,15 @@ export function RoutinesPage() {
                 ...agents.map((a) => ({ value: a.id, label: agentLabel(a.id) })),
               ]} />
           </Field>
+          <Field id="rtmodel" label="Model">
+            <ModelPick id="rtmodel" label="Model" hideLabel value={cur.model} onChange={(model) => set({ model, thinking: model.split(':')[0] === cur.model.split(':')[0] ? cur.thinking : '' })} />
+          </Field>
+          {!!accountOf(cur.model)?.thinkingLevels.length && (
+            <Field id="rtthink" label="Thinking level">
+              <Select id="rtthink" value={cur.thinking} onChange={(thinking) => set({ thinking })}
+                options={[{ value: '', label: 'Default thinking' }, ...(accountOf(cur.model)?.thinkingLevels ?? []).map((l) => ({ value: l, label: l }))]} />
+            </Field>
+          )}
           <Field id="rtws" label="Workspace">
             <Select id="rtws" value={cur.workspace} onChange={(workspace) => set({ workspace })}
               options={[

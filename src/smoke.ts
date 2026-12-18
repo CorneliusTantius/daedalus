@@ -69,7 +69,7 @@ const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c
 // a fresh install has no data folder yet: saving a routine must create it
 rmSync(DATA, { recursive: true, force: true });
 const firstAgent = (await (await call("/api/settings")).json()).defaultAgent;
-assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, workspace: "home", prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
+assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, workspace: "home", model: "claude:m", thinking: "", prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
 assert.equal((await call("/api/routines", "PUT", { routines: [] })).status, 200);
 
 // same for saving a sign-in (signOut writes oauth.json the same way sign-in does)
@@ -99,6 +99,7 @@ await reader.cancel();
 const { id: id2 } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${id2}/messages`, "POST", { prompt: "slow" });
 assert.equal((await call(`/api/chats/${id2}/messages`, "POST", { prompt: "x" })).status, 409);
+assert.equal((await call(`/api/chats/${id2}`, "PATCH", { model: "claude:x" })).status, 409); // a running chat keeps its model
 await call(`/api/chats/${id2}/stop`, "POST");
 const c2 = await waitIdle(id2);
 assert.equal(c2.events.at(-1).type, "done");
@@ -141,7 +142,7 @@ assert.equal(await claudeSignedIn(), false);
 rmSync(creds);
 // routines: validation, create-only, run opens a chat with the instruction, schedule math
 const agentId = (await (await call("/api/settings")).json()).defaultAgent;
-const rt = { id: "t1", name: "T", agent: agentId, workspace: "home", prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
+const rt = { id: "t1", name: "T", agent: agentId, workspace: "home", model: "claude:m", thinking: "", prompt: "ping", schedule: { kind: "interval", minutes: 60 } };
 assert.equal((await call("/api/routines", "POST", { ...rt, schedule: { kind: "interval", minutes: 1 } })).status, 400);
 assert.equal((await call("/api/routines", "POST", { ...rt, agent: "nope" })).status, 400);
 assert.equal((await call("/api/routines", "POST", rt)).status, 201);
@@ -213,16 +214,18 @@ assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n-
 // workspaces: each has its own memory, and a subagent called by a bare role stays in the asker's workspace
 const ws0 = await (await call("/api/settings")).json();
 const work = { ...ws0.workspaces[0], id: "work", name: "Work" };
-const reviewer = { id: "reviewer", name: "Athena", description: "", systemPrompt: "review", model: "claude:big-model", thinking: "" };
+const reviewer = { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" };
 assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, reviewer] })).status, 200);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
 assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["lead", "reviewer"]);
-// a role's model applies in every workspace; a bad thinking level or model account is refused
-const withRole = (r: object) => call("/api/settings", "PUT", { roles: [...ws0.roles, { ...reviewer, ...r }] });
-assert.equal((await withRole({ model: "claude:other-model" })).status, 200);
-assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "reviewer").model, "claude:other-model");
-assert.equal((await withRole({ thinking: "nope" })).status, 400);
-assert.equal((await withRole({ model: "nope:big-model" })).status, 400);
+// roles have no model: a chat picks its model and thinking, and a running chat cannot change them
+assert.equal((await (await call("/api/settings")).json()).agents.find((a: { id: string }) => a.id === "reviewer").model, undefined);
+const cid = (await (await call("/api/chats", "POST", { agent: "reviewer", workspace: "work" })).json()).id;
+assert.equal((await call(`/api/chats/${cid}`, "PATCH", { model: "claude:big-model", thinking: "high" })).status, 200);
+assert.equal((await (await call(`/api/chats/${cid}`)).json()).model, "claude:big-model");
+assert.equal((await call(`/api/chats/${cid}`, "PATCH", { model: "claude:big-model", thinking: "nope" })).status, 400);
+assert.equal((await call(`/api/chats/${cid}`, "PATCH", { model: "nope:big-model" })).status, 400);
+await call(`/api/chats/${cid}`, "DELETE");
 assert.equal((await call("/api/settings", "PUT", { workspaces: [work, ...ws0.workspaces.slice(0, 1)], roles: [...ws0.roles, reviewer] })).status, 200);
 assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at work\n" })).status, 200);
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));

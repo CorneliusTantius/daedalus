@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, loadSubs, type Item } from './state';
+import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, setChatRun, settings, stop, loadSubs, type Item } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -8,6 +8,8 @@ import { splitBlocks, type Part } from './blocks';
 import { drawDiagrams, warmDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
+import { Select } from './ui';
+import { ModelPick } from './model';
 
 function ChatHead() {
   const m = chatMeta.value;
@@ -199,7 +201,7 @@ function Composer() {
   useEffect(() => { const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; } }, [text]);
   const submit = () => {
     const p = text.trim();
-    if (!p || running.value) return;
+    if (!p || running.value || !chatMeta.value.model) return;
     setText('');
     send(p);
   };
@@ -212,9 +214,16 @@ function Composer() {
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }} />
         {running.value
           ? <button class="send stop" type="button" aria-label="Stop" title="Stop" onClick={() => stop()}><Icon n="stop" /></button>
-          : <button class="send" type="submit" aria-label="Send" title="Send" disabled={!text.trim()}><Icon n="send" /></button>}
+          : <button class="send" type="submit" aria-label="Send" title="Send" disabled={!text.trim() || !chatMeta.value.model}><Icon n="send" /></button>}
       </div>
       <div class="cfootnote">
+        <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <ModelPick id="cmodel" label="Model" hideLabel value={chatMeta.value.model ?? ''} onChange={(model) => setChatRun(model, model.split(':')[0] === (chatMeta.value.model ?? '').split(':')[0] ? chatMeta.value.thinking ?? '' : '')} />
+          {!!accountOf(chatMeta.value.model ?? '')?.thinkingLevels.length && (
+            <Select id="cthink" aria-label="Thinking level" value={chatMeta.value.thinking ?? ''} onChange={(thinking) => setChatRun(chatMeta.value.model ?? '', thinking)}
+              options={[{ value: '', label: 'Default thinking' }, ...(accountOf(chatMeta.value.model ?? '')?.thinkingLevels ?? []).map((l) => ({ value: l, label: l }))]} />
+          )}
+        </div>
         {ctx?.type === 'context' && <span class="meter" title={`${ctx.used.toLocaleString()} of ${ctx.window.toLocaleString()} tokens. Older messages are summarised automatically near the limit.`}>
           <span class="bar"><i style={{ width: Math.min(pct, 100) + '%' }} /></span>{pct}% context
         </span>}

@@ -153,7 +153,6 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
   }, [url]);
   useEffect(() => { if (url && loggedIn) { setUrl(''); setCode(''); setDcode(''); setOk(true); } }, [loggedIn, url]);
   const run = async (f: () => Promise<unknown>) => { try { await f(); } catch (x) { toastError(x); } };
-  const users = settings.value.agents.filter((a) => a.model.startsWith(p.id + ':'));
   const how = [account && 'an account', keyInfo && 'an API key', p.hasCatalog && 'a key per provider'].filter(Boolean).join(' or ');
   const eps = p.endpoints?.length ?? 0;
   const status = p.hasKey ? 'Using API key' : eps ? `${eps} endpoint${eps > 1 ? 's' : ''}` : p.subKeys ? `${p.subKeys} provider key${p.subKeys > 1 ? 's' : ''}` : signedIn ? 'Signed in' : 'Not set up';
@@ -227,14 +226,6 @@ export function AccountPane({ p, d, setD }: { p: Account; d: Draft; setD: (d: Dr
         <KV rows={d.env} set={(env) => setD({ ...d, env })} keyLabel="Variable name" keyPh="KEY" valPh="value" addLabel="Add variable" />
       </Sec>
 
-      <Sec title="Agents using this account">
-        {users.length
-          ? <ul class="uses">{users.map((a) => {
-            const w = act[a.id];
-            return <li><span class="t">{a.name}</span><span class="hint">{w ? `${w.runs} run${w.runs === 1 ? '' : 's'} · ${w.tools} tool calls this week` : 'idle this week'} · {a.model.split(':').slice(1).join(':') || 'default model'}</span></li>;
-          })}</ul>
-          : <p class="hint">None yet.</p>}
-      </Sec>
     </div>
   );
 }

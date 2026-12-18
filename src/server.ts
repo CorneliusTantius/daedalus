@@ -14,7 +14,7 @@ import { accounts as registry } from "./accounts/registry.js";
 import type { Usage } from "./accounts/types.js";
 import { runSubagent, subReviewed, waitSubagent } from "./features/subagent.js";
 import { activity, noteActivity } from "./features/activity.js";
-import { isSub, listSubs, renameChat, deleteChat, newAgentChat, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
+import { isSub, listSubs, renameChat, deleteChat, newAgentChat, setChatRun, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
 const webDist = fileURLToPath(new URL("../web/dist/", import.meta.url));
@@ -228,11 +228,6 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   if (p === "/api/settings" && m === "GET") return json(res, 200, loadSettings());
   if (p === "/api/settings" && m === "PUT") {
     const b = await readBody(req);
-    for (const r of Array.isArray(b.roles) ? b.roles : []) {
-      const prov = registry.find((x) => x.id === splitRef(String(r?.model ?? "")).account);
-      if (!prov) throw new HttpError(400, `role "${r?.name}": pick a model`);
-      if (r.thinking && !prov.thinkingLevels?.includes(r.thinking)) throw new HttpError(400, `role "${r.name}": ${prov.label} has no thinking level "${r.thinking}"`);
-    }
     try { return json(res, 200, saveSettings(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
   if (p === "/api/chats") {
@@ -247,7 +242,18 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const [, id, sub] = mm;
     if (!validId(id)) throw new HttpError(404, "not found");
     if (!sub && m === "PATCH") {
-      const { title } = await readBody(req);
+      const b = await readBody(req);
+      if (b.model !== undefined || b.thinking !== undefined) {
+        const model = typeof b.model === "string" ? b.model : "", thinking = typeof b.thinking === "string" ? b.thinking : "";
+        const prov = registry.find((x) => x.id === splitRef(model).account);
+        if (!prov) throw new HttpError(400, "pick a model");
+        if (thinking && !prov.thinkingLevels?.includes(thinking as never)) throw new HttpError(400, `${prov.label} has no thinking level "${thinking}"`);
+        const err = setChatRun(id, model, thinking);
+        if (err === "notfound") throw new HttpError(404, "not found");
+        if (err === "busy") throw new HttpError(409, "chat is running");
+        return json(res, 200, { ok: true });
+      }
+      const { title } = b;
       if (typeof title !== "string" || !title.trim()) throw new HttpError(400, "empty title");
       if (!renameChat(id, title.trim().slice(0, 200))) throw new HttpError(404, "not found");
       return json(res, 200, { ok: true });

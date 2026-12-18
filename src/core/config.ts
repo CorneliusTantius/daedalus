@@ -15,10 +15,10 @@ export interface AccountConfig { apiKey?: string; env?: Record<string, string>; 
 // A model reference: "<account>:<model id>", e.g. "claude:claude-sonnet-5-5". An empty model id is the account's default model.
 export const splitRef = (ref: string) => { const i = ref.indexOf(":"); return i < 0 ? { account: "", model: ref } : { account: ref.slice(0, i), model: ref.slice(i + 1) }; };
 // A workspace is a folder where a chat works (path: "~" = home), with its own memory (data/memory/<id>.md). Nothing else is per workspace.
-// A role (lead, researcher, ...) is who does the work: its model, thinking and prompt. A chat picks its role and its workspace when it starts.
-// model: a model reference. thinking "" = the model's default. Every enabled connector and skill is available everywhere.
+// A role (lead, researcher, ...) is who does the work: its prompt. A chat picks its role and workspace when it starts, and its model and thinking in the chat.
+// Every enabled connector and skill is available everywhere.
 export interface Workspace { id: string; name: string; path: string }
-export interface Role { id: string; name: string; description: string; systemPrompt: string; model: string; thinking: string }
+export interface Role { id: string; name: string; description: string; systemPrompt: string }
 export type Agent = Role; // an agent is a role
 // An MCP server the agents can use. stdio = local command (command/args/env); http = remote server (url/headers). Unused fields stay empty.
 export interface Connector { id: string; name: string; enabled: boolean; type: "stdio" | "http"; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
@@ -52,7 +52,7 @@ How to reply: the chat renders Markdown.
 - Explain everything the way you would to a 15-year-old: plain words, no unexplained jargon, a quick everyday comparison when an idea is tricky.
 - Say what you did, what you found, and anything left for the user to decide. Put commands and output in code blocks, and keep long output to the relevant lines.`;
 
-const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT, model: "claude:", thinking: "" };
+const LEAD_ROLE: Role = { id: LEAD, name: "Daedalus", description: "", systemPrompt: DEFAULT_SYSTEM_PROMPT };
 const HOME: Workspace = { id: "home", name: "Home", path: "~" };
 const defaults: Config = { roles: [], workspaces: [], defaultWorkspace: "", agents: [], port: 20100, host: "127.0.0.1", accounts: {}, connectors: [], disabledSkills: [], allowedHosts: [] };
 const file = () => (mkdirSync(DAEDALUS_HOME, { recursive: true }), join(DAEDALUS_HOME, "config.json"));
@@ -107,7 +107,7 @@ export const saveSettings = (s: Partial<Pick<Config, "roles" | "workspaces" | "d
     next.roles = s.roles.map((r) => {
       const name = str(r.name, "role name", 60).trim();
       if (!name) throw new Error("role name required (max 60 chars)");
-      return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt"), model: str(r.model ?? "", "model").trim(), thinking: str(r.thinking ?? "", "thinking") };
+      return { id: r.id, name, description: str(r.description ?? "", "description", 100).trim(), systemPrompt: str(r.systemPrompt ?? "", "system prompt") };
     });
   }
   if (Array.isArray(s.workspaces)) {

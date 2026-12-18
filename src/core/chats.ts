@@ -56,14 +56,25 @@ export const createChat = (o: { model: string; thinking?: string; systemPrompt?:
 };
 
 /** A fresh chat set up from an agent (a role in a workspace). Throws Error with a user-facing message. */
-export const newAgentChat = (agentId?: string, workspaceId?: string, parent?: string) => {
+// A new chat has no model yet: the chat picks one. A subagent starts on the model and thinking of the chat that asked.
+export const newAgentChat = (agentId?: string, workspaceId?: string, parent?: string, run = { model: "", thinking: "" }) => {
   const cfg = loadConfig(), agent = cfg.agents.find((x) => x.id === (agentId ?? defaultAgent()));
   if (!agent) throw new Error("unknown agent");
   const ws = cfg.workspaces.find((w) => w.id === (workspaceId ?? cfg.defaultWorkspace));
   if (!ws) throw new Error("unknown workspace");
-  if (!resolve(splitRef(agent.model).account)) throw new Error(`role "${agent.id}" has no model picked, or its account is gone`);
-  const { model, thinking, systemPrompt } = agent;
-  return createChat({ model, thinking, systemPrompt, agent: { id: agent.id, name: agent.name }, workspace: ws.id, cwd: expandPath(ws.path), parent });
+  return createChat({ model: run.model, thinking: run.thinking, systemPrompt: agent.systemPrompt, agent: { id: agent.id, name: agent.name }, workspace: ws.id, cwd: expandPath(ws.path), parent });
+};
+
+/** Changes the model and thinking of a chat; the next message uses them. Refused while the chat is running. */
+export const setChatRun = (id: string, model: string, thinking: string): "notfound" | "busy" | undefined => {
+  const c = load(id);
+  if (!c) return "notfound";
+  if (c.run) return "busy";
+  c.meta = { ...c.meta, model, thinking };
+  const lines = readFileSync(fileOf(id), "utf8").split("\n");
+  lines[0] = JSON.stringify(c.meta);
+  writeFileSync(fileOf(id), lines.join("\n"));
+  return undefined;
 };
 
 const titleOf = (c: Chat) => {
