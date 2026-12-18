@@ -7,6 +7,11 @@
 
 /* page header: a light title with its count in mono beside it */
 .page>form>h2,dialog.settings>form>h2{margin:0;padding:1.75rem 2.25rem 1.1rem;display:flex;align-items:baseline;flex-wrap:wrap;gap:.3rem .9rem;font-size:1.9rem;font-weight:300;letter-spacing:-.035em}
+/* Settings: one title and a pill row; each section's own title steps aside */
+.sethead{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem 1.4rem;padding:1.75rem 2.25rem .6rem;animation:rise .32s var(--ease)}
+.sethead>h2{margin:0;font-size:1.9rem;font-weight:300;letter-spacing:-.035em}
+.sethead~.page>form>h2{display:none}
+.sethead~.page{animation:none}
 .page>form>h2>.tag{font-size:.64rem;letter-spacing:.16em}
 dialog.settings>form>h2{padding:1.1rem 1.5rem .6rem;font-size:1.05rem;font-weight:560;letter-spacing:-.02em}
 /* sticky save row: hairline over a faint veil, so content scrolls under it */
@@ -145,6 +150,8 @@ dialog.settings[open]{display:flex;flex-direction:column}
 @media (max-width:760px){
   dialog.settings{inset:0;margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
   .page>form>h2,dialog.settings>form>h2{padding:1.1rem 1.1rem .5rem;font-size:1.5rem}
+  .sethead{padding:1.1rem 1.1rem .4rem}.sethead>h2{font-size:1.5rem}
+  .sethead>.seg{flex-wrap:nowrap;max-width:100%;overflow-x:auto}
   :is(.page,dialog.settings)>form>.row{padding:.6rem 1.1rem}
   :is(dialog,.page) .sbody{flex-direction:column}
   :is(dialog,.page) .tabs,:is(dialog,.page) .tabs.lister{flex-direction:row;align-items:stretch;width:auto;overflow-x:auto;overflow-y:hidden;padding:.6rem 1rem;gap:.4rem;border-right:0;border-bottom:1px solid var(--line)}

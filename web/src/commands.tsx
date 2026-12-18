@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { chats, drawer, go, modalOpen, newChat, openChat, settings } from './state';
+import { chats, drawer, go, newChat, openChat, section, settings } from './state';
 import { sortAgents } from './order';
 import { match } from './palette';
 import { Icon } from './icons';
-import { NAV } from './nav';
+import { NAV, SECTIONS } from './nav';
 
 export const paletteOpen = signal(false);
 
@@ -14,7 +14,7 @@ function commands(): Cmd[] {
   const toChat = async (f: () => unknown) => { if (await go('chat')) { drawer.value = false; await f(); } };
   return [
     ...NAV.map((n): Cmd => ({ group: 'Go', label: n.label, icon: n.icon, run: () => go(n.view) })),
-    { group: 'Go', label: 'Settings', icon: 'settings', run: () => { modalOpen.value = true; } },
+    ...SECTIONS.map((x): Cmd => ({ group: 'Settings', label: x.label, icon: x.icon, run: async () => { if (await go('settings')) section.value = x.id; } })),
     ...sortAgents(settings.value.workspaces, settings.value.defaultWorkspace).map((w): Cmd => ({ group: 'New chat', label: w.name, icon: 'plus', run: () => toChat(() => newChat(`${w.id}-lead`)) })),
     ...chats.value.map((c): Cmd => ({ group: 'Chat', label: c.title || 'Untitled', icon: 'chat', run: () => toChat(() => openChat(c.id)) })),
   ];

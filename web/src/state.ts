@@ -36,7 +36,6 @@ export const modelOf = (ref: string) => ref.slice(ref.indexOf(':') + 1);
 export const chatMeta = signal<{ id?: string; agent?: { id: string; name: string }; model?: string; thinking?: string }>({});
 export const settingsTab = signal('');
 export const drawer = signal(false);
-export const modalOpen = signal(false);
 export interface Connector { id: string; name: string; enabled: boolean; type: 'stdio' | 'http'; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string> }
 export const connectors = signal<Connector[]>([]);
 export interface Skill { id: string; description: string; body: string; enabled: boolean }
@@ -51,7 +50,10 @@ export type Lane = (typeof LANES)[number][0];
 export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; origin?: string; createdAt: number }
 export const tasks = signal<Task[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'agents' | 'connectors' | 'skills' | 'memory' | 'routines' | 'tasks';
+export type View = 'chat' | 'routines' | 'tasks' | 'settings';
+// Settings is one screen; its sections are picked with pills
+export type Section = 'accounts' | 'workspaces' | 'connectors' | 'skills' | 'memory';
+export const section = signal<Section>('accounts');
 export const view = signal<View>('chat');
 export const guard = { dirty: false };
 export async function go(v: View) {

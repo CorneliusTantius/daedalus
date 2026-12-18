@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ConnectorsPage } from './pages/connectors';
-import { SkillsPage } from './pages/skills';
-import { AgentsPage } from './pages/agents';
-import { MemoryPage } from './pages/memory';
+import { SettingsPage } from './pages/settings';
 import { RoutinesPage } from './pages/routines';
 import { TasksPage } from './pages/tasks';
-import { AccountPane, endpointBodies, envObj, toDraft, type Draft } from './pages/accounts';
 import {
-  chats, chatId, view, go, settings, accounts, modalOpen, drawer, settingsTab, tasks,
+  chats, chatId, view, go, settings, drawer, tasks,
   booted, init, openChat, newChat, saveSettings, saveProviderConfig, reloadAccounts, renameChat, deleteChat, ago,
   type ChatInfo,
 } from './state';
@@ -127,82 +123,10 @@ function Sidebar() {
         })}
       </div>
       <div class="sfoot">
-        <button class="nitem" type="button" aria-haspopup="dialog" onClick={() => (modalOpen.value = true)}><Icon n="settings" /><span>Settings</span></button>
+        <button class={view.value === 'settings' ? 'nitem on' : 'nitem'} type="button" aria-current={view.value === 'settings' ? 'page' : undefined}
+          onClick={async () => { if (await go('settings')) drawer.value = false; }}><Icon n="settings" /><span>Settings</span></button>
       </div>
     </aside>
-  );
-}
-
-function SettingsModal() {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [busy, setBusy] = useState(false);
-  const tab = settingsTab.value || (accounts.value[0] ? 'p:' + accounts.value[0].id : '');
-  useEffect(() => {
-    const d = ref.current!;
-    if (modalOpen.value && !d.open) {
-      setDrafts(Object.fromEntries(accounts.value.map((p) => [p.id, toDraft(p)])));
-      d.showModal();
-    }
-    if (!modalOpen.value && d.open) d.close();
-  }, [modalOpen.value]);
-
-  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
-  const pid = tab.startsWith('p:') ? tab.slice(2) : '';
-  const prov = accounts.value.find((p) => p.id === pid);
-  // Save scope is the current tab: one account.
-  const dirty = !!prov && !!drafts[prov.id] && !same(toDraft(prov), drafts[prov.id]);
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (!dirty) return;
-    setBusy(true);
-    try {
-      if (prov) {
-        const d = drafts[prov.id];
-        await saveProviderConfig(prov.id, envObj(d), prov.canProbe ? endpointBodies(d) : undefined);
-        await reloadAccounts();
-        const fresh = accounts.value.find((p) => p.id === prov.id);
-        if (fresh) setDrafts({ ...drafts, [prov.id]: toDraft(fresh) });
-      }
-    } catch (x) { toastError(x); } finally { setBusy(false); }
-  };
-  const tabs = accounts.value.map((p) => 'p:' + p.id);
-  const onKey = (e: KeyboardEvent) => {
-    const k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
-    if (!k) return;
-    e.preventDefault();
-    const n = tabs[(tabs.indexOf(tab) + k + tabs.length) % tabs.length];
-    settingsTab.value = n;
-    setTimeout(() => document.getElementById('tab-' + n)?.focus());
-  };
-  return (
-    <dialog ref={ref} class="settings" aria-labelledby="dlgTitle" onClose={() => (modalOpen.value = false)}>
-      <form onSubmit={save}>
-        <h2 id="dlgTitle">Settings</h2>
-        <div class="sbody">
-          <nav class="tabs" aria-label="Settings sections">
-            <button type="button" class="tab on" aria-current="page">Accounts</button>
-          </nav>
-          <div class="panel">
-            <div class="seg acctabs" role="tablist" aria-label="Accounts" onKeyDown={onKey}>
-              {accounts.value.map((p) => (
-                <button type="button" role="tab" id={'tab-p:' + p.id} aria-selected={tab === 'p:' + p.id} aria-controls="panel" tabIndex={tab === 'p:' + p.id ? 0 : -1}
-                  class={tab === 'p:' + p.id ? 'btn on' : 'btn'} onClick={() => (settingsTab.value = 'p:' + p.id)}>{p.label}</button>
-              ))}
-            </div>
-            <div role="tabpanel" id="panel" aria-labelledby={'tab-' + tab}>
-            {prov && drafts[prov.id] && <AccountPane p={prov} d={drafts[prov.id]}
-              setD={(d) => setDrafts({ ...drafts, [prov.id]: d })} />}
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          {dirty && <span class="hint ferr">Unsaved changes</span>}
-          <button class="btn" type="button" onClick={() => (modalOpen.value = false)}>Close</button>
-          <button class="btn primary" type="submit" disabled={busy || !dirty}>Save</button>
-        </div>
-      </form>
-    </dialog>
   );
 }
 
@@ -236,16 +160,12 @@ export function App() {
         <TabBar />
         {drawer.value && <div class="scrim" onClick={() => (drawer.value = false)} />}
         <main class={chat ? 'chat' : ''} key={view.value}>
-          {view.value === 'agents' ? <AgentsPage />
-            : view.value === 'connectors' ? <ConnectorsPage />
-            : view.value === 'skills' ? <SkillsPage />
-            : view.value === 'memory' ? <MemoryPage />
+          {view.value === 'settings' ? <SettingsPage />
             : view.value === 'routines' ? <RoutinesPage />
             : view.value === 'tasks' ? <TasksPage />
             : <ChatView />}
         </main>
       </div>
-      <SettingsModal />
       <Palette />
       <Toaster />
       {pendingAsk.value && <ConfirmDialog key={pendingAsk.value.id} ask={pendingAsk.value} />}
