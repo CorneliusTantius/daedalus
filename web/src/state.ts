@@ -45,12 +45,8 @@ export type Schedule = { kind: 'interval'; minutes: number } | { kind: 'daily'; 
 export interface Routine { id: string; name: string; agent: string; prompt: string; schedule: Schedule; enabled: boolean; lastRun?: number; lastChat?: string; lastError?: string }
 export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
-export const LANES = [['working', 'Working'], ['review', 'Needs you'], ['done', 'Done']] as const;
-export type Lane = (typeof LANES)[number][0];
-export interface Task { id: string; title: string; description: string; lane: Lane; agent: string; repos: string[]; chat?: string; chats: string[]; comments: { by: string; text: string; at: number }[]; error?: string; warn?: string; workdir?: string; origin?: string; createdAt: number }
-export const tasks = signal<Task[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'routines' | 'tasks' | 'settings';
+export type View = 'chat' | 'routines' | 'settings';
 // Settings is one screen; its sections are picked with pills
 export type Section = 'accounts' | 'workspaces' | 'connectors' | 'skills' | 'memory';
 export const section = signal<Section>('accounts');
@@ -77,7 +73,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   return r.status === 204 || r.status === 202 ? (undefined as T) : r.json().catch(() => undefined as T);
 }
 
-let poll: ReturnType<typeof setInterval> | undefined, boardPoll: ReturnType<typeof setInterval> | undefined;
+let poll: ReturnType<typeof setInterval> | undefined;
 let es: EventSource | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -149,12 +145,10 @@ export const booted = signal(false);
 
 export async function init() {
   try {
-    const [, s, p, c, k, mem, rt, oa, tk] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/accounts'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth'), api<Task[]>('/tasks')]);
-    settings.value = s; accounts.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa; tasks.value = tk;
+    const [, s, p, c, k, mem, rt, oa] = await Promise.all([refreshChats(), api<Settings>('/settings'), api('/accounts'), api<Connector[]>('/connectors'), api<Skill[]>('/skills'), api<{ text: string }>('/memory'), api<Routine[]>('/routines'), api<string[]>('/oauth')]);
+    settings.value = s; accounts.value = p; connectors.value = c; skills.value = k; memory.value = mem.text; memoryWs.value = s.defaultWorkspace; routines.value = rt; oauthIds.value = oa;
     if (chats.value.length) await openChat(chats.value[0].id); else await newChat();
-    if (!poll) poll = setInterval(() => { if (document.hidden) return; refreshChats().catch(() => {}); reloadTasks().catch(() => {}); }, 10000);
-    // the board changes on its own while agents hand cards on, so it refreshes faster
-    if (!boardPoll) boardPoll = setInterval(() => { if (!document.hidden && view.value === 'tasks') Promise.all([refreshChats(), reloadTasks()]).catch(() => {}); }, 3000);
+    if (!poll) poll = setInterval(() => { if (document.hidden) return; refreshChats().catch(() => {}); }, 10000);
   } catch (e) {
     toastError(e);
   } finally {
@@ -297,31 +291,4 @@ export async function oauthSignOut(id: string) {
   oauthIds.value = await api<string[]>('/oauth');
 }
 
-// Board edits show at once and are saved in the background; a failure reloads the server's copy.
-// A card entering Working starts a chat on the server, so changes that may do that reload the tasks and chats.
-const reloadTasks = async () => { tasks.value = await api<Task[]>('/tasks'); };
-export async function addTask(title: string, agent = '') {
-  tasks.value = [...tasks.value, await api<Task>('/tasks', 'POST', { title, agent })];
-  await Promise.all([reloadTasks(), refreshChats()]);
-}
-export async function updateTask(id: string, patch: Partial<Pick<Task, 'title' | 'description' | 'lane' | 'agent' | 'repos'>>) {
-  const cur = tasks.value.find((t) => t.id === id);
-  if (!cur) return;
-  const next = { ...cur, ...patch };
-  tasks.value = patch.lane && patch.lane !== cur.lane ? [...tasks.value.filter((t) => t.id !== id), next] : tasks.value.map((t) => (t.id === id ? next : t));
-  try { await api(`/tasks/${id}`, 'PATCH', patch); if (patch.lane && patch.lane !== cur.lane || patch.agent !== undefined && patch.agent !== cur.agent) await Promise.all([reloadTasks(), refreshChats()]); } catch (e) { await reloadTasks(); throw e; }
-}
-export async function removeTask(id: string) {
-  tasks.value = tasks.value.filter((t) => t.id !== id);
-  try { await api(`/tasks/${id}`, 'DELETE'); } catch (e) { await reloadTasks(); throw e; }
-}
-export async function commentTask(id: string, text: string) {
-  await api(`/tasks/${id}/comments`, 'POST', { text });
-  await reloadTasks();
-}
-export async function runTaskNow(id: string) {
-  await api(`/tasks/${id}/run`, 'POST');
-  await Promise.all([reloadTasks(), refreshChats()]);
-}
-export const getRepos = (agent: string) => api<{ root: string; repos: string[] }>(`/repos?agent=${encodeURIComponent(agent)}`);
 

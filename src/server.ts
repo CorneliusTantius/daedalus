@@ -7,13 +7,12 @@ import { splitRef, loadConfig, loadConnectors, saveConnectors, setApiKey, setAcc
 import { curateSkills, loadSkills, saveSkills } from "./features/skills.js";
 import { loadMemory, saveMemory } from "./features/memory.js";
 import { startOAuth, finishOAuth, signOut, signedInIds, connectorById } from "./features/oauth.js";
-import { loadTasks, runTask, addTask, patchTask, deleteTask, noteRun, addComment } from "./features/tasks.js";
 import { maybeReview, recentLearned, undoLearned } from "./features/improve.js";
-import { listRepos } from "./features/worktrees.js";
 import { loadRoutines, saveRoutines, addRoutine, runRoutine, startScheduler } from "./features/routines.js";
 import { detectImport, runImport } from "./accounts/importer.js";
 import { accounts as registry } from "./accounts/registry.js";
 import type { Usage } from "./accounts/types.js";
+import { runSubagent, waitSubagent } from "./features/subagent.js";
 import { renameChat, deleteChat, newAgentChat, agentCwd, getChat, listChats, sendMessage, resumeInterrupted, onRunDone, accountFor, stopChat, subscribe, validId } from "./core/chats.js";
 
 const MAX_BODY = 1_000_000;
@@ -88,6 +87,13 @@ const usageOf = async (a: (typeof registry)[number]) => {
 const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
   const m = req.method, p = url.pathname;
 
+  // one-off subagent: blocks until it answers (or ~8 min, then {running} and GET waits again)
+  if (p === "/api/subagent" && m === "POST") {
+    const b = await readBody(req);
+    try { return json(res, 200, await runSubagent(b)); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  const sa = /^\/api\/subagent\/([^/]+)$/.exec(p);
+  if (sa && m === "GET") { const r = validId(sa[1]) && await waitSubagent(sa[1]); if (!r) throw new HttpError(404, "not found"); return json(res, 200, r); }
   if (m === "GET" && p === "/api/models") { // every model of every connected account, as model references
     const lists = await Promise.all(registry.map(async (a) => ({ a, r: await models(a) })));
     return json(res, 200, lists.flatMap(({ a, r }) => r.models.map((x) => ({ ref: `${a.id}:${x.id}`, label: x.label, account: a.id, accountLabel: a.label }))));
@@ -163,34 +169,7 @@ const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const b = await readBody(req);
     try { return json(res, 200, { text: saveMemory(wsOf(), b.text) }); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
-  if (p === "/api/tasks" && m === "GET") return json(res, 200, loadTasks());
-  if (p === "/api/repos" && m === "GET") { const root = agentCwd(url.searchParams.get("agent") || undefined); return json(res, 200, { root, repos: listRepos(root) }); }
-  const rt = /^\/api\/tasks\/([^/]+)\/run$/.exec(p);
-  if (rt && m === "POST") {
-    if (!loadTasks().some((t) => t.id === rt[1])) throw new HttpError(404, "not found");
-    runTask(rt[1]);
-    return json(res, 202, loadTasks().find((t) => t.id === rt[1]));
-  }
-  if (p === "/api/tasks" && m === "POST") {
-    const b = await readBody(req);
-    try { return json(res, 201, addTask(b, req.headers["x-daedalus-ui"] === "1")); } catch (e) { throw new HttpError(400, (e as Error).message); }
-  }
-  const cm = /^\/api\/tasks\/([^/]+)\/comments$/.exec(p);
-  if (cm && m === "POST") {
-    const b = await readBody(req);
-    try { const t = addComment(cm[1], b, req.headers["x-daedalus-ui"] === "1"); if (!t) throw new HttpError(404, "not found"); return json(res, 201, t); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
-  }
-  const tm = /^\/api\/tasks\/([^/]+)$/.exec(p);
-  if (tm && m === "PATCH") {
-    const b = await readBody(req);
-    try { const t = patchTask(tm[1], b, req.headers["x-daedalus-ui"] === "1"); if (!t) throw new HttpError(404, "not found"); return json(res, 200, t); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, (e as Error).message); }
-  }
-  if (tm && m === "DELETE") {
-    let found;
-    try { found = deleteTask(tm[1]); } catch (e) { throw new HttpError(400, (e as Error).message); }
-    if (!found) throw new HttpError(404, "not found");
-    return res.writeHead(204).end();
-  }
+
   if (p === "/api/routines" && m === "GET") return json(res, 200, loadRoutines());
   if (p === "/api/routines" && m === "PUT") {
     const b = await readBody(req);
@@ -327,7 +306,7 @@ export const handler = async (req: IncomingMessage, res: ServerResponse) => {
   }
 };
 
-onRunDone((id) => { noteRun(id); void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
+onRunDone((id) => { void maybeReview(id, accountFor).catch((e) => console.error("review failed:", e)); });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { host, port } = loadConfig();

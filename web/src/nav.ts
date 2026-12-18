@@ -2,7 +2,6 @@ import type { Section, View } from './state';
 
 export const NAV: { view: View; label: string; icon: string }[] = [
   { view: 'chat', label: 'Chat', icon: 'chat' },
-  { view: 'tasks', label: 'Tasks', icon: 'kanban' },
   { view: 'routines', label: 'Routines', icon: 'clock' },
 ];
 

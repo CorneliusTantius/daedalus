@@ -47,24 +47,21 @@ A routine opens a new chat with an agent at the scheduled time and sends it the 
 
 The prompt runs unattended with nobody to answer questions, so write it as complete, self-contained instructions, including where to put or send the result. Chats from a run appear under the agent in the sidebar.
 `,
-"task-board": `---
-name: task-board
-description: Create, move, assign or update cards on the task board (the Tasks page): work that actually starts gets a card, whether you do it yourself or hand it to another agent
+"subagent": `---
+name: subagent
+description: Hand a self-contained piece of work (research, reading a lot of code or logs, a side job) to a one-off subagent and get its answer back, so your own context stays small
 ---
 
-The task board is a list of cards, each Working, Needs you (lane "review") or Done. Use HTTP calls to this app:
+A subagent is another agent that runs once in its own fresh chat and replies to you. Use it for reading-heavy or separate work; do small things yourself.
 
-- Lanes: working, review, done. Working means an agent has the card. Review means it needs the user. Never move a card to done: only the user does that, and it deletes the card's worktrees.
-- List cards: \`curl -s http://127.0.0.1:${loadConfig().port}/api/tasks\` (each has id, title, description, lane, agent, repos, chat).
-- Assign a card by role to stay in your own workspace: \"agent\":\"coder\" or \"reviewer\" (the roles are listed under "roles" in \`curl -s http://127.0.0.1:${loadConfig().port}/api/settings\`). A full agent id is "<workspace>-<role>" (see "agents"). An empty agent means the default agent.
-- Create a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks -H 'content-type: application/json' -d '{"title":"Fix login bug","description":"Details...","agent":"coder","repos":["myrepo"],"from":"'"$DAEDALUS_CHAT"'"}'\` (a new card starts working at once; agent is optional). Always send "from" exactly like that: you are then told in this chat when the cards finish, so do not wait or poll. For code changes always set "repos". Cards run at the same time on separate branches and cannot see each other's unmerged work, so make one card per independent piece; work that builds on other work belongs in the same card. Optional \"repos\": names of git repos inside the agent's workspace folder (for example [\"api\",\"web\"]); the card then works in its own git worktrees on a task branch, so parallel cards never overwrite each other's files, and every lane's agent sees the same branch. You can set repos only until the card has first run.
-- Move, assign or edit a card: \`curl -s -X PATCH http://127.0.0.1:${loadConfig().port}/api/tasks/<id> -H 'content-type: application/json' -d '{"agent":"reviewer"}'\` (any of title, description, lane, agent).
-- Comment on a card: \`curl -s -X POST http://127.0.0.1:${loadConfig().port}/api/tasks/<id>/comments -H 'content-type: application/json' -d '{"by":"<your agent id>","text":"What I did..."}'\`. Report results, review notes and questions as comments. Do not append them to the description: that is the task itself.
-- When working or reviewing a card, check with what the repo and this machine already have. Do not download browsers or other large tools; say what you could not check instead. Stop any server you started before you finish.
+Call it with one blocking command (it waits until the subagent answers), with your shell tool's timeout at its maximum:
+\`curl -s --max-time 600 -X POST http://127.0.0.1:${loadConfig().port}/api/subagent -H 'content-type: application/json' -d '{"agent":"researcher","prompt":"...","from":"'"$DAEDALUS_CHAT"'"}'\`
 
-Card branches start from the latest remote code, and approving a card only removes its worktrees: nothing is merged or pushed. So end the description with what to do with the result, as the user asked: leave it committed, push the branch, open pull requests (name each target branch), or merge to main and push. If they did not say, leave it out.
-
-A card that enters Working, or is handed to another agent while Working, starts a new chat with that agent and sends it the card. To run a card again, move it to review and back to working. Do it on purpose, and write the title and description as complete instructions, because that agent starts with nothing else. Put the details the next agent needs in the description. When your own task came from a card: a coder hands it to the reviewer (assign "reviewer"); a reviewer moves a good one to review (the user decides) or sends a bad one back by assigning "coder" with a comment.
+- "agent" is a role id (roles are listed under "roles" in \`curl -s http://127.0.0.1:${loadConfig().port}/api/settings\`); it runs in your own workspace. Always send "from" exactly like that.
+- The subagent starts with nothing but your prompt, so write it as complete instructions: the question, where to look, what to leave alone, and what to send back (for example "reply with the answer first, then file paths, under 300 words").
+- For JSON with quotes or a long prompt, write it to a file and use -d @file.
+- The reply is JSON: {"chat","running","text","error"?}. "text" is the subagent's answer. If "running" is true it is still working: wait again with \`curl -s --max-time 600 http://127.0.0.1:${loadConfig().port}/api/subagent/<chat>\`.
+- Several independent subagents can run at once: start each curl in the background (&) writing to its own file, then \`wait\`.
 `,
 });
 

@@ -65,7 +65,7 @@ function AccountsPage() {
   );
 }
 
-// Everything you set up once lives here; the daily screens (tasks, routines, chats) stay in the sidebar.
+// Everything you set up once lives here; the daily screens (routines, chats) stay in the sidebar.
 export function SettingsPage() {
   const pick = async (s: Section) => {
     if (s === section.value) return;

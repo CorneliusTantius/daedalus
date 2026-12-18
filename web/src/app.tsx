@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SettingsPage } from './pages/settings';
 import { RoutinesPage } from './pages/routines';
-import { TasksPage } from './pages/tasks';
 import {
-  chats, chatId, view, go, settings, drawer, tasks,
+  chats, chatId, view, go, settings, drawer,
   booted, init, openChat, newChat, saveSettings, saveProviderConfig, reloadAccounts, renameChat, deleteChat, ago,
   type ChatInfo,
 } from './state';
@@ -19,18 +18,16 @@ import { Palette, paletteOpen } from './commands';
 import { Snow } from './snow';
 
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
-const needYou = () => tasks.value.filter((t) => t.lane === 'review').length;
 
 // Phones only: the first screens as a bottom bar; the rest are one tap away in the palette.
 function TabBar() {
-  const live = chats.value.some((c) => c.running), badge = needYou();
+  const live = chats.value.some((c) => c.running);
   return (
     <nav class="tabbar" aria-label="Screens">
       {NAV.slice(0, 3).map((n) => (
         <button class={view.value === n.view ? 'tbtn on' : 'tbtn'} type="button" aria-current={view.value === n.view ? 'page' : undefined}
           onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
           <Icon n={n.icon} /><span>{n.label}</span>
-          {n.view === 'tasks' && !!badge && <em class="nbadge">{badge}</em>}
           {n.view === 'chat' && live && <span class="dot" role="img" aria-label="running" />}
         </button>
       ))}
@@ -48,9 +45,7 @@ function Sidebar() {
   const agentOf = new Map(settings.value.agents.map((a) => [a.id, a]));
   const wsIds = new Set(settings.value.workspaces.map((w) => w.id));
   const wsOf = (c: ChatInfo) => agentOf.get(c.agent?.id)?.workspace;
-  // Crew chats (coder, reviewer) are reached from their task card, so they stay out of the list.
-  const crew = (c: ChatInfo) => { const a = agentOf.get(c.agent?.id); return !!a && a.role !== 'lead' && tasks.value.some((t) => t.chats.includes(c.id)); };
-  const shown = chats.value.filter((c) => !crew(c));
+  const shown = chats.value;
   // One group per workspace (with its own "new chat" for its lead); chats of a deleted workspace or agent stay under their old name.
   const groups: { key: string; id?: string; name: string; list: ChatInfo[] }[] = [...settings.value.workspaces]
     .sort((a, b) => Number(b.id === def) - Number(a.id === def) || byName(a.name || a.id, b.name || b.id))
@@ -86,7 +81,7 @@ function Sidebar() {
       }}><Icon n="trash" /></button>
     </li>
   );
-  const live = chats.value.filter((c) => c.running).length, badge = needYou();
+  const live = chats.value.filter((c) => c.running).length;
   return (
     <aside class={drawer.value ? 'side open' : 'side'} aria-label="Sidebar">
       <div class="shead">
@@ -101,7 +96,6 @@ function Sidebar() {
           <button class={view.value === n.view ? 'nitem on' : 'nitem'} type="button" aria-current={view.value === n.view ? 'page' : undefined}
             onClick={async () => { if (await go(n.view)) drawer.value = false; }}>
             <Icon n={n.icon} /><span>{n.label}</span>
-            {n.view === 'tasks' && !!badge && <em class="nbadge" aria-label={`${badge} need you`}>{badge}</em>}
           </button>
         ))}
       </nav>
@@ -162,7 +156,6 @@ export function App() {
         <main class={chat ? 'chat' : ''} key={view.value}>
           {view.value === 'settings' ? <SettingsPage />
             : view.value === 'routines' ? <RoutinesPage />
-            : view.value === 'tasks' ? <TasksPage />
             : <ChatView />}
         </main>
       </div>

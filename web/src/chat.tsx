@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, tasks, type Item, type Task } from './state';
+import { accountOf, ago, chatId, chatMeta, chats, conn, drawer, events, modelOf, go, items, openChat, running, send, settings, stop, type Item } from './state';
 import { agentLabel } from './label';
 import { md } from './md';
 import { splitChoices } from './choices';
@@ -8,7 +8,6 @@ import { splitBlocks, type Part } from './blocks';
 import { drawDiagrams, warmDiagrams } from './diagrams';
 import { toast } from './toast';
 import { Icon } from './icons';
-import { Deck } from './pages/tasks';
 
 function ChatHead() {
   const m = chatMeta.value;
@@ -70,7 +69,7 @@ function Bot({ text, open, drawn }: { text: string; open: boolean; drawn: () => 
   );
 }
 
-// What shows in a chat with no messages yet: a mission-control home (what needs you, what runs, where you left off).
+// What shows in a chat with no messages yet: a mission-control home (what runs, where you left off).
 function Launch() {
   const m = chatMeta.value;
   const agent = settings.value.agents.find((a) => a.id === m.agent?.id);
@@ -79,11 +78,6 @@ function Launch() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const busy = chats.value.filter((c) => c.running).length;
-  // Cards waiting for you: in review, or failed. Newest activity first (last comment, else creation).
-  const last = (t: Task) => t.comments[t.comments.length - 1];
-  const needs = tasks.value.filter((t) => t.lane === 'review' || t.error).sort((a, b) => (last(b)?.at ?? b.createdAt) - (last(a)?.at ?? a.createdAt));
-  // A running chat usually owns a working card: take the larger count rather than adding them.
-  const working = Math.max(busy, tasks.value.filter((t) => t.lane === 'working').length);
   const recent = chats.value.filter((c) => c.id !== chatId.value && c.title).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
   return (
     <div class="home-wrap">
@@ -93,11 +87,9 @@ function Launch() {
         <p class="home-ready">Ready when you are.</p>
       </div>
       <div class="home-stats">
-        <button type="button" class={'home-stat hud' + (needs.length ? ' warn' : '')} onClick={() => go('tasks')}><b>{needs.length}</b><span>needs you</span></button>
-        <button type="button" class={'home-stat hud' + (working ? ' hot' : '')} onClick={() => go('tasks')}><b>{working}</b><span>working</span></button>
+        <div class={'home-stat hud' + (busy ? ' hot' : '')}><b>{busy}</b><span>running</span></div>
         <div class="home-stat hud"><b>{chats.value.length}</b><span>chats</span></div>
       </div>
-      {needs.length > 0 && <Deck cards={needs} open={() => go('tasks')} />}
       {recent.length > 0 && <section>
         <h3 class="tag home-sec">Recent</h3>
         <ul class="home-list" aria-label="Recent chats">

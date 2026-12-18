@@ -105,10 +105,8 @@ const push = (c: Chat, ev: ChatEvent) => {
 // what the web chat can draw beyond Markdown
 const CHAT_UI = "The chat draws ```mermaid blocks as diagrams. When you ask the user to pick between a few answers, end the reply with a ```choices block, one short answer per line (at most 6): each becomes a button that sends that line back to you.";
 
-// Every piece of work leaves a card behind, for audit: the board is the record of what was asked and done.
-const TASK_RULE = "When you start doing a piece of work (running commands, changing files, building something), first put it on the task board as a card, so there is a record of it (the task-board skill says how). Planning, discussing, answering questions and asking the user what they want need no card: make it only once the work itself starts, after the user agrees to go ahead where that is needed. Create the card with \"from\" set as that skill shows, and assign it by role: another role, or your own role id if you would do it yourself (for example \"lead\"); the card's agent then does the work. If you are already working from a card, that card is the record: do not make another for the same work.";
 
-// not every account can put $DAEDALUS_CHAT in the agent's shell, so the prompt says it too
+// a subagent call sends it as "from", so a bare role stays in this workspace; not every account can put $DAEDALUS_CHAT in the shell
 const chatRef = (id: string) => `This chat's id is ${id}; use it wherever $DAEDALUS_CHAT is asked for.`;
 
 // A run that makes this many tool calls is paused and handed back to the user, who can send it on again.
@@ -134,7 +132,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
   const cfg = loadConfig(), agent = cfg.agents.find((a) => a.id === c.meta.agent.id); // live, so editing a workspace's access applies to its existing chats
   const ws = agent?.workspace ?? cfg.defaultWorkspace;
   push(c, { type: "user", text: prompt });
-  // a new chat is named from its first message, on the side; task and routine chats already have a name
+  // a new chat is named from its first message, on the side; routine chats already have a name
   // shortcut: an account that cannot run without tools would keep the first line as the name.
   if (!c.title && c.events.length === 1 && p.noTools) void nameChat(p, model, prompt)
     .then((title) => { if (title && !load(id)?.title) renameChat(id, title); }) // the user's own name wins
@@ -146,7 +144,7 @@ export const sendMessage = (id: string, prompt: string): "notfound" | "busy" | "
     try {
       for (let attempt = 0; ; attempt++) {
         let got = false, retry = false;
-        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, TASK_RULE, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
+        for await (const ev of p.run({ chatId: id, prompt: prompt + memory.note, session: c.session, cwd: c.meta.cwd, model: model || undefined, systemPrompt: withMemory(ws, [withSkills(c.meta.systemPrompt, agent?.skills), CHAT_UI, chatRef(id)].filter(Boolean).join("\n\n")), connectors: await withOAuth(enabledConnectors(agent?.connectors)), thinking: p.thinkingLevels?.includes(c.meta.thinking as never) ? (c.meta.thinking as never) : undefined, signal: ac.signal })) {
           idle.refresh();
           if (ev.type === "session") { c.session = ev.id; appendFileSync(fileOf(id), JSON.stringify({ type: "meta", session: ev.id }) + "\n"); continue; }
           if (ev.type === "error" && !got && attempt < 2 && TRANSIENT.test(ev.message)) { retry = true; break; } // a hiccup before anything happened: try again

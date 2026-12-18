@@ -1,4 +1,4 @@
-/* Home (the empty chat start screen): a calm greeting, a mono status line, three hairline stat cells, the Needs-you deck, recent rows. */
+/* Home (the empty chat start screen): a calm greeting, a mono status line, three hairline stat cells, recent rows. */
 .home-wrap{margin:auto;width:min(44rem,100%);display:flex;flex-direction:column;gap:2.25rem;padding:1.5rem 0 1rem;min-width:0}
 .home-head{display:flex;flex-direction:column;gap:.7rem;min-width:0}
 .home-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .6rem;margin:0;font:500 .62rem/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
@@ -7,7 +7,7 @@
 .home-head h2{margin:0;font-size:clamp(2.1rem,5.5vw,3.2rem);font-weight:520;letter-spacing:-.045em;line-height:1.05}
 .home-ready{margin:0;font-size:.95rem;color:var(--fg2)}
 
-.home-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+.home-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
 .home-stat{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;min-width:0;margin:0;padding:1rem 1.1rem;background:none;border:0;border-right:1px solid var(--line);border-radius:0;color:inherit;font:inherit;text-align:left;transition:background .18s}
 .home-stat:last-child{border-right:0}
 button.home-stat{cursor:pointer}
@@ -17,24 +17,9 @@ button.home-stat:hover{background:var(--surface)}
 .home-stat.warn b{color:var(--warn)}
 .home-stat.hot b{color:var(--hot)}
 
-/* Needs you: one card at a time, the hairline stack behind it hints at the rest */
-.deck{display:flex;flex-direction:column;min-width:0}
 .home-sec{margin:0 0 .6rem}
-.deck-card{display:flex;flex-direction:column;gap:.75rem;padding:1.1rem 1.2rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);box-shadow:0 -5px 0 -1px var(--bg),0 -5px 0 0 var(--line);transition:border-color .2s}
-.deck-card:hover{border-color:var(--line2)}
 .home-line{display:flex;align-items:baseline;gap:.75rem;min-width:0}
 .home-line .hint{flex:none;font:500 .6rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
-.deck-title{min-width:0;margin:0;padding:0;background:none;border:0;font:inherit;font-size:.98rem;font-weight:560;letter-spacing:-.01em;color:var(--fg);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.deck-title:hover{text-decoration:underline;text-decoration-color:var(--line3);text-underline-offset:4px}
-.deck-body{margin:0;max-height:9rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg2);font-size:.9rem;line-height:1.6}
-.deck-body.err{color:var(--err)}
-.deck-reply{display:flex;gap:.5rem}
-.deck-reply input{flex:1;min-width:0;height:var(--ctl);padding:0 1rem;background:var(--bg);border:1px solid var(--line2);border-radius:var(--pill);outline:none;font-size:.86rem;transition:border-color .18s,box-shadow .2s}
-.deck-reply input::placeholder{color:var(--mute)}
-.deck-reply input:focus{border-color:var(--acc-line);box-shadow:var(--glow)}
-.deck-acts{display:flex;align-items:center;gap:.5rem}
-.deck-pager{margin-left:auto;display:inline-flex;align-items:center;gap:.3rem;font:500 .66rem var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}
-.deck-pager .ico{width:1.8rem;height:1.8rem;font-size:1.05rem}
 
 /* Recent: one hairline list, rows separated by hairlines */
 .home-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}

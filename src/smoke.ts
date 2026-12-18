@@ -16,7 +16,6 @@ import { signOut, withOAuth } from "./features/oauth.js";
 import { sharedLoginEnv } from "./accounts/claude-login.js";
 import { applySuggestions, parseSuggestions, reviewPrompt } from "./features/improve.js";
 import { curateSkills, markMade, noteSkillUse } from "./features/skills.js";
-import { cleanup, listRepos, prepare } from "./features/worktrees.js";
 import { askConfirm, pendingAsk } from "../web/src/confirm.js";
 import { splitChoices } from "../web/src/choices.js";
 import { splitBlocks } from "../web/src/blocks.js";
@@ -66,13 +65,7 @@ const waitIdle = async (id: string) => { for (let i = 0; i < 100; i++) { const c
   assert.ok(b.events.some((e: { text?: string }) => e.text?.includes("Paused after 100")));
 }
 
-// a fresh install has no data folder yet: adding a card must create it
-rmSync(DATA, { recursive: true, force: true });
-const first = await call("/api/tasks", "POST", { title: "First card" });
-assert.equal(first.status, 201);
-assert.equal((await call(`/api/tasks/${(await first.json()).id}`, "DELETE")).status, 204);
-
-// same for saving a routine
+// a fresh install has no data folder yet: saving a routine must create it
 rmSync(DATA, { recursive: true, force: true });
 const firstAgent = (await (await call("/api/settings")).json()).defaultAgent;
 assert.equal((await call("/api/routines", "PUT", { routines: [{ id: "first", name: "First", agent: firstAgent, prompt: "ping", schedule: { kind: "interval", minutes: 60 } }] })).status, 200);
@@ -162,159 +155,14 @@ assert.ok(!isDue(base2, at(8, 29)) && isDue(base2, at(8, 30)));
 assert.ok(!isDue({ ...base2, lastRun: at(8, 30).getTime() }, at(9, 0))); // already ran this slot
 assert.ok(!isDue({ ...base2, schedule: { kind: "daily", time: "08:30", days: [2] } }, at(9, 0))); // wrong weekday
 assert.ok(isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(1, 0)) && !isDue({ ...base2, schedule: { kind: "interval", minutes: 60 } }, at(0, 59)));
-// task board: create (a new card starts working), validation, move lane (goes last), delete
-const t1 = await (await call("/api/tasks", "POST", { title: "A", lane: "review" })).json();
-const t2 = await (await call("/api/tasks", "POST", { title: "B" })).json();
-assert.equal(t1.lane, "review");
-assert.equal(t2.lane, "working");
-assert.equal((await call("/api/tasks", "POST", { title: "" })).status, 400);
-assert.equal((await call("/api/tasks", "POST", { title: "x", lane: "nope" })).status, 400);
-assert.equal((await call(`/api/tasks/${t1.id}`, "PATCH", { lane: "working" })).status, 200);
-assert.deepEqual((await (await call("/api/tasks")).json()).map((t: { id: string; lane: string }) => [t.id, t.lane]), [[t2.id, "working"], [t1.id, "working"]]);
-assert.equal((await call("/api/tasks/nope", "PATCH", { title: "z" })).status, 404);
-assert.equal((await call(`/api/tasks/${t1.id}`, "DELETE")).status, 204);
-assert.equal((await call(`/api/tasks/${t2.id}`, "DELETE")).status, 204);
-// entering Working starts a chat with the card's agent
-assert.equal((await call("/api/tasks", "POST", { title: "x", agent: "ghost" })).status, 400);
-const t3 = await (await call("/api/tasks", "POST", { title: "Ship it", description: "details", agent: agentId, lane: "review" })).json();
-assert.ok(!t3.chat); // review does not run an agent
-const moved = await (await call(`/api/tasks/${t3.id}`, "PATCH", { lane: "working" })).json();
-assert.ok(moved.chat);
-const rc = await waitIdle(moved.chat);
-assert.ok(rc.events[0].text.includes("Ship it") && rc.events[0].text.includes("Working"));
-assert.equal((await call(`/api/tasks/${t3.id}`, "DELETE")).status, 204);
-// old chats follow a role rename
-const cfg0 = await (await call("/api/settings")).json();
-const renamed = { ...cfg0, roles: cfg0.roles.map((r: { id: string }) => (r.id === "lead" ? { ...r, name: "Renamed" } : r)) };
-assert.equal((await call("/api/settings", "PUT", renamed)).status, 200);
-assert.equal((await (await call("/api/chats")).json()).find((c: { id: string }) => c.id === moved.chat).agent.name, "Renamed");
-assert.equal((await (await call(`/api/chats/${moved.chat}`)).json()).agent.name, "Renamed");
-assert.equal((await call("/api/settings", "PUT", cfg0)).status, 200);
-// agents cannot bounce a card forever
-let hop = await (await call("/api/tasks", "POST", { title: "slow" })).json();
-await call(`/api/chats/${hop.chat}/stop`, "POST"); await waitIdle(hop.chat);
-for (let i = 0; i < 40 && !hop.error; i++) {
-  hop = await (await call(`/api/tasks/${hop.id}`, "PATCH", { lane: i % 2 ? "working" : "review" })).json();
-  if (hop.chat) { await call(`/api/chats/${hop.chat}/stop`, "POST"); await waitIdle(hop.chat); }
-}
-assert.equal(hop.chats.length, 8);
-assert.ok(hop.error.includes("stopped after 8"));
-await call(`/api/tasks/${hop.id}`, "DELETE");
-
-// a failed run shows on its card; a later good run in the same chat clears it
-let bad = await (await call("/api/tasks", "POST", { title: "boom" })).json();
-await call(`/api/tasks/${bad.id}/run`, "POST");
-const cardOf = async () => (await (await call("/api/tasks")).json()).find((x: { id: string }) => x.id === bad.id);
-bad = await cardOf();
-await waitIdle(bad.chat);
-assert.equal((await cardOf()).error, "run failed: sign-in expired");
-await call(`/api/chats/${bad.chat}/messages`, "POST", { prompt: "again" });
-await waitIdle(bad.chat);
-assert.equal((await cardOf()).error, undefined);
-// so does moving the card on by hand
-bad = await (await call(`/api/tasks/${bad.id}`, "DELETE"), await call("/api/tasks", "POST", { title: "boom" })).json();
-await call(`/api/tasks/${bad.id}/run`, "POST");
-await waitIdle((await cardOf()).chat);
-assert.equal((await cardOf()).error, "run failed: sign-in expired");
-await call(`/api/tasks/${bad.id}`, "PATCH", { lane: "review" });
-assert.equal((await cardOf()).error, undefined);
-await call(`/api/tasks/${bad.id}`, "DELETE");
-
-// comments: agents sign their own, only the web page speaks as "you", and the next agent is handed them
-let talk = await (await call("/api/tasks", "POST", { title: "talk", lane: "review" })).json();
-assert.equal((await call(`/api/tasks/${talk.id}/comments`, "POST", { text: " " })).status, 400);
-assert.equal((await call(`/api/tasks/${talk.id}/comments`, "POST", { by: "you", text: "x" })).status, 400);
-talk = await (await call(`/api/tasks/${talk.id}/comments`, "POST", { text: "mine" }, { ...H, "x-daedalus-ui": "1" } as typeof H)).json();
-assert.deepEqual(talk.comments.map((c: { by: string }) => c.by), ["you"]);
-talk = await (await call(`/api/tasks/${talk.id}`, "PATCH", { lane: "working" })).json();
-const said = await waitIdle(talk.chat);
-assert.ok(said.events[0].text.includes("you: mine"));
-assert.equal((await (await call("/api/chats")).json()).find((c: { id: string }) => c.id === talk.chat).title, `TASK-${talk.id.slice(0, 4).toUpperCase()}`);
-await call(`/api/tasks/${talk.id}`, "DELETE");
-
-// Done: only from the web page
-const UI = { ...H, "x-daedalus-ui": "1" };
-const t4 = await (await call("/api/tasks", "POST", { title: "Approve me", lane: "review" })).json();
-assert.equal((await call(`/api/tasks/${t4.id}`, "PATCH", { lane: "done" })).status, 400);
-assert.equal((await call(`/api/tasks/${t4.id}`, "PATCH", { lane: "done" }, UI)).status, 200);
-assert.equal((await call(`/api/tasks/${t4.id}`, "DELETE")).status, 204);
-assert.equal((await call("/api/tasks", "POST", { title: "x", repos: ["nope"] })).status, 400);
-
-// worktrees: one per repo under a per-card folder; cleanup keeps dirty ones and branches that are nowhere else
-const ws = mkdtempSync(join(tmpdir(), "dws-"));
-const sh = (cwd: string, c: string) => execSync(c, { cwd, stdio: "pipe" });
-for (const r of ["api", "web"]) { mkdirSync(join(ws, r)); sh(join(ws, r), "git init -q -b main && git -c user.email=a@b -c user.name=t commit -q --allow-empty -m init"); }
-mkdirSync(join(ws, "notrepo"));
-assert.deepEqual(listRepos(ws), ["api", "web"]);
-const p1 = prepare("abcd1234", "Fix it", ws, ["api", "web"]);
-assert.equal(p1.cwd, join(DATA, "worktrees", "abcd1234"));
-assert.ok(existsSync(join(p1.cwd, "api", ".git")) && existsSync(join(p1.cwd, "web", ".git")));
-assert.throws(() => prepare("abcd1234", "Fix it", ws, ["notrepo"]));
-writeFileSync(join(p1.cwd, "web", "wip.txt"), "x");
-sh(join(p1.cwd, "api"), "git -c user.email=a@b -c user.name=t commit -q --allow-empty -m work");
-const kept = cleanup("abcd1234", ws, ["api", "web"], p1.branch);
-assert.equal(kept.length, 2);
-assert.ok(kept.some((k) => k.startsWith("web: uncommitted")) && kept.some((k) => k.startsWith("api: branch") && k.includes("not pushed or merged")));
-rmSync(join(p1.cwd, "web", "wip.txt"));
-assert.deepEqual(cleanup("abcd1234", ws, ["web"], p1.branch), []);
-assert.ok(!existsSync(join(p1.cwd, "web")));
-const point = async (dir: string) => { const s = await (await call("/api/settings")).json(); await call("/api/settings", "PUT", { workspaces: s.workspaces.map((w: { id: string }) => (w.id === s.defaultWorkspace ? { ...w, path: dir } : w)) }); };
-// concluding a card whose agent is still running keeps its worktree and says so; once it stops, concluding again removes it
-await point(ws);
-const t5 = await (await call("/api/tasks", "POST", { title: "slow", repos: ["web"] })).json();
-await call(`/api/tasks/${t5.id}/run`, "POST");
-const busy = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "done" }, UI)).json();
-assert.ok(busy.warn.includes("still running") && existsSync(join(busy.workdir, ".git")));
-assert.equal((await call(`/api/tasks/${t5.id}`, "DELETE")).status, 400);
-assert.ok(existsSync(join(busy.workdir, ".git")));
-await call(`/api/chats/${busy.chat}/stop`, "POST");
-await waitIdle(busy.chat);
-await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "review" });
-const gone = await (await call(`/api/tasks/${t5.id}`, "PATCH", { lane: "done" }, UI)).json();
-assert.ok(!gone.warn && !gone.workdir && !existsSync(busy.workdir));
-await call(`/api/tasks/${t5.id}`, "DELETE");
-rmSync(ws, { recursive: true, force: true }); rmSync(p1.cwd, { recursive: true, force: true });
-// a card starts from the latest remote code; approving merges and pushes nothing, and drops the branch only once it is on a remote
-const ws2 = mkdtempSync(join(tmpdir(), "dmg-"));
-const web = join(ws2, "web"), other = join(ws2, ".other"), commit = "git add -A && git commit -qm x";
-const gitUser = "git config user.email a@b && git config user.name t";
-sh(ws2, "git init -q --bare -b main .origin && git clone -q .origin web 2>&1");
-sh(web, `${gitUser} && git checkout -qb main && echo base > f && ${commit} && git push -qu origin main`);
-sh(ws2, "git clone -q .origin .other");
-sh(other, `${gitUser} && echo newer > f && ${commit} && git push -q`);
-await point(ws2);
-const made = async (title: string) => {
-  const t = await (await call("/api/tasks", "POST", { title, repos: ["web"] })).json();
-  const r = await (await call(`/api/tasks/${t.id}/run`, "POST")).json();
-  await waitIdle(r.chat);
-  return r;
-};
-const one = await made("one"), two = await made("two");
-assert.equal(readFileSync(join(one.workdir, "f"), "utf8"), "newer\n");
-assert.equal(readFileSync(join(web, "f"), "utf8"), "base\n"); // the checkout itself is left alone
-sh(one.workdir, `echo one > f && ${commit} && git push -q origin HEAD`);
-sh(two.workdir, `echo two > f && ${commit}`);
-const done1 = await (await call(`/api/tasks/${one.id}`, "PATCH", { lane: "done" }, UI)).json();
-const done2 = await (await call(`/api/tasks/${two.id}`, "PATCH", { lane: "done" }, UI)).json();
-assert.ok(!done1.warn && done2.warn.includes("not pushed or merged"));
-assert.equal(execSync("git branch --list 'task/*'", { cwd: web }).toString().trim(), done2.branch);
-assert.equal(readFileSync(join(web, "f"), "utf8"), "base\n");
-await call(`/api/tasks/${one.id}`, "DELETE");
-await call(`/api/tasks/${two.id}`, "DELETE");
-rmSync(ws2, { recursive: true, force: true });
-// the chat that asked for cards is told once none is still being worked
-const { id: boss } = await (await call("/api/chats", "POST", {})).json();
-const k1 = await (await call("/api/tasks", "POST", { title: "a", lane: "review", from: boss })).json();
-const k2 = await (await call("/api/tasks", "POST", { title: "b", from: boss })).json();
-const ran = async (id: string) => { const r = await (await call(`/api/tasks/${id}/run`, "POST")).json(); await waitIdle(r.chat); return r; };
-await waitIdle(k2.chat);
-assert.equal((await (await call(`/api/chats/${boss}`)).json()).events.length, 0); // b is still working
-await call(`/api/tasks/${k2.id}`, "PATCH", { lane: "review" });
-await ran(k2.id);
-const heard = (await waitIdle(boss)).events.filter((e: { type: string; text?: string }) => e.type === "user");
-assert.ok(heard.length === 1 && heard[0].text.includes('"a": Needs you') && heard[0].text.includes('"b": Needs you'));
-await call(`/api/tasks/${k1.id}`, "DELETE");
-await call(`/api/tasks/${k2.id}`, "DELETE");
+// one-off subagent: runs once in its own chat and the call returns its answer
+const sub = await (await call("/api/subagent", "POST", { agent: "lead", prompt: "sub" })).json();
+assert.ok(!sub.running && sub.text === "hi subend" && !sub.error, JSON.stringify(sub));
+assert.equal((await (await call(`/api/subagent/${sub.chat}`)).json()).text, "hi subend");
+assert.equal((await call("/api/subagent/nope")).status, 404);
+assert.equal((await call("/api/subagent", "POST", { agent: "ghost", prompt: "x" })).status, 400);
+assert.equal((await call("/api/subagent", "POST", { agent: "lead", prompt: " " })).status, 400);
+await call(`/api/chats/${sub.chat}`, "DELETE");
 
 // a role's short description is trimmed and kept
 const { roles: was } = await (await call("/api/settings")).json();
@@ -324,7 +172,7 @@ assert.equal((await (await call("/api/settings")).json()).agents[0].description,
 // auto-improve: bad or unchanged suggestions are dropped, the rest apply at once and are logged with what they replaced
 mkdirSync(join(DATA, "memory"), { recursive: true });
 writeFileSync(join(DATA, "memory", "home.md"), "# Memory\n- Likes spaces\n");
-const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "task-board", description: "d", body: "b" }] });
+const reply = JSON.stringify({ suggestions: [{ kind: "memory", text: "Likes tabs", replace: "Likes spaces" }, { kind: "memory", text: "Uses x270" }, { kind: "prompt", text: "Be brief." }, { kind: "skill", id: "subagent", description: "d", body: "b" }] });
 const found = parseSuggestions(`Sure: ${reply}`, "c1", "home-lead");
 assert.deepEqual(found.map((x) => x.kind), ["memory", "memory", "prompt"]); // built-in skills cannot be overwritten
 assert.equal((await call("/api/skills", "PUT", { skills: [{ id: "deploy", description: "how to deploy", body: "run the deploy script", enabled: true }] })).status, 200);
@@ -351,10 +199,9 @@ assert.equal(readFileSync(join(DATA, "memory", "home.md"), "utf8"), "# Memory\n-
 applySuggestions([{ ...found[2], before: "something older" }]); // a prompt that changed meanwhile is skipped
 assert.equal((await (await call("/api/settings")).json()).roles[0].systemPrompt, "Be brief.");
 
-// workspaces: each has its own memory, and a card assigned to a bare role stays in the asker's workspace
-await point("~"); // earlier tests left the default workspace on a deleted folder
+// workspaces: each has its own memory, and a subagent called by a bare role stays in the asker's workspace
 const ws0 = await (await call("/api/settings")).json();
-const work = { ...ws0.workspaces[0], id: "work", name: "Work", connectors: [], skills: ["task-board"] };
+const work = { ...ws0.workspaces[0], id: "work", name: "Work", connectors: [], skills: ["subagent"] };
 assert.equal((await call("/api/settings", "PUT", { workspaces: [...ws0.workspaces, work], roles: [...ws0.roles, { id: "reviewer", name: "Athena", description: "", systemPrompt: "review" }] })).status, 200);
 assert.equal((await call("/api/settings", "PUT", { workspaces: [{ ...work, path: "/no/such/dir" }] })).status, 400);
 assert.deepEqual((await (await call("/api/settings")).json()).agents.map((a: { id: string }) => a.id), ["home-lead", "home-reviewer", "work-lead", "work-reviewer"]);
@@ -369,9 +216,9 @@ assert.equal((await call("/api/memory?workspace=work", "PUT", { text: "- only at
 assert.ok(!(await (await call("/api/memory")).json()).text.includes("only at work"));
 assert.equal((await call("/api/memory?workspace=nope")).status, 404);
 const wsBoss = await (await call("/api/chats", "POST", { agent: "work-lead" })).json();
-const wsCard = await (await call("/api/tasks", "POST", { title: "review it", agent: "reviewer", from: wsBoss.id })).json();
-assert.equal(wsCard.agent, "work-reviewer");
-await call(`/api/tasks/${wsCard.id}`, "DELETE");
+const wsSub = await (await call("/api/subagent", "POST", { agent: "reviewer", prompt: "review it", from: wsBoss.id })).json();
+assert.equal((await (await call(`/api/chats/${wsSub.chat}`)).json()).agent.id, "work-reviewer");
+await call(`/api/chats/${wsSub.chat}`, "DELETE");
 await call(`/api/chats/${wsBoss.id}`, "DELETE");
 assert.equal((await call("/api/settings", "PUT", { workspaces: ws0.workspaces, roles: ws0.roles })).status, 200);
 
@@ -486,7 +333,7 @@ assert.deepEqual(selectKey("Escape", { open: true, active: 2 }, 3, 0), { open: f
 // sidebar groups: only the default agent's starts open; a toggle by hand wins, even if the default changes
 assert.equal(groupOpen(new Map(), "coder"), true);
 assert.equal(groupOpen(new Map([["coder", false]]), "coder"), false);
-// every account's agent is told its chat id, so the cards it makes can report back
+// every account's agent is told its chat id, so its subagent calls can name it
 const { id: who } = await (await call("/api/chats", "POST", {})).json();
 await call(`/api/chats/${who}/messages`, "POST", { prompt: "id?" });
 assert.ok((await waitIdle(who)).events.some((e: { text?: string }) => e.text?.includes(`This chat's id is ${who};`)));
