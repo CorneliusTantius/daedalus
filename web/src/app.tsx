@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SettingsPage } from './pages/settings';
+import { ConnectorsPage } from './pages/connectors';
+import { SkillsPage } from './pages/skills';
+import { MemoryPage } from './pages/memory';
 import { RoutinesPage } from './pages/routines';
 import {
   chats, chatId, view, go, settings, drawer,
@@ -156,6 +159,9 @@ export function App() {
         <main class={chat ? 'chat' : ''} key={view.value}>
           {view.value === 'settings' ? <SettingsPage />
             : view.value === 'routines' ? <RoutinesPage />
+            : view.value === 'connectors' ? <ConnectorsPage />
+            : view.value === 'skills' ? <SkillsPage />
+            : view.value === 'memory' ? <MemoryPage />
             : <ChatView />}
         </main>
       </div>

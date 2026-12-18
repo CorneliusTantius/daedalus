@@ -46,9 +46,9 @@ export interface Routine { id: string; name: string; agent: string; prompt: stri
 export const routines = signal<Routine[]>([]);
 export const oauthIds = signal<string[]>([]);
 // What fills the main area: the chat, or one of the list screens. Leaving a screen with unsaved edits asks first.
-export type View = 'chat' | 'routines' | 'settings';
+export type View = 'chat' | 'routines' | 'connectors' | 'skills' | 'memory' | 'settings';
 // Settings is one screen; its sections are picked with pills
-export type Section = 'accounts' | 'workspaces' | 'connectors' | 'skills' | 'memory';
+export type Section = 'accounts' | 'workspaces';
 export const section = signal<Section>('accounts');
 export const view = signal<View>('chat');
 export const guard = { dirty: false };

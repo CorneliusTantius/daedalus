@@ -5,9 +5,6 @@ import { toastError } from '../toast';
 import { SECTIONS } from '../nav';
 import { AccountPane, endpointBodies, envObj, toDraft, type Draft } from './accounts';
 import { AgentsPage } from './agents';
-import { ConnectorsPage } from './connectors';
-import { SkillsPage } from './skills';
-import { MemoryPage } from './memory';
 
 // One account at a time, picked with pills; Save covers the account on screen.
 function AccountsPage() {
@@ -65,7 +62,7 @@ function AccountsPage() {
   );
 }
 
-// Everything you set up once lives here; the daily screens (routines, chats) stay in the sidebar.
+// Accounts and workspaces: set up once. Routines, connectors, skills and memory have their own screens in the sidebar.
 export function SettingsPage() {
   const pick = async (s: Section) => {
     if (s === section.value) return;
@@ -83,11 +80,7 @@ export function SettingsPage() {
           ))}
         </nav>
       </div>
-      {s === 'accounts' ? <AccountsPage key="a" />
-        : s === 'workspaces' ? <AgentsPage key="w" />
-        : s === 'connectors' ? <ConnectorsPage key="c" />
-        : s === 'skills' ? <SkillsPage key="s" />
-        : <MemoryPage key="m" />}
+      {s === 'accounts' ? <AccountsPage key="a" /> : <AgentsPage key="w" />}
     </div>
   );
 }
